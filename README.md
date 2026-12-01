@@ -59,6 +59,13 @@ Open `/tools` (or `/tools/hearing-report` directly). Neither is linked anywhere 
 
 A floating WhatsApp button appears on every page.
 
+## Anniversary
+
+The clinic opened on 1 December 2011. Dates, towns and wording sources are in `src/content/anniversary.ts`; the pieces are in `src/components/anniversary/`.
+
+- **Band (home page, permanent):** "15 years of helping families hear and speak", under the hero. The number of years is worked out from the opening date each time the site is built, so it reads 16 after a build on or after 1 December 2027.
+- **Ribbon (every page except `/tools`) and card (home page):** shown only from `celebrateFrom` to the end of `celebrateUntil` (India time), checked in the visitor's browser, so they switch off on time even without a new deploy. The card shows once per visitor (remembered in that browser), doesn't block the page, and closes with ×. For a future anniversary, change the two dates.
+
 ## Before going live
 
 Run `npm run check:launch`. It lists every placeholder and unreviewed item in `src/content/site.ts` by line number and exits with an error until they're done.

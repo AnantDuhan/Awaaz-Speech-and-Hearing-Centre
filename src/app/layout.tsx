@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
+import { AnniversaryRibbon } from "@/components/anniversary/AnniversaryRibbon";
+import { isCelebrating, yearsOpen } from "@/content/anniversary";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
 import { allowSearchIndexing } from "@/content/launch";
 import { site } from "@/content/site";
@@ -40,6 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={nunito.variable} data-scroll-behavior="smooth">
       <body>
+        <AnniversaryRibbon years={yearsOpen()} visibleAtBuild={isCelebrating()} />
         <Header />
         {children}
         <Footer />

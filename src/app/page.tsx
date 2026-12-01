@@ -1,4 +1,6 @@
 import { AdultsBand } from "@/components/AdultsBand";
+import { AnniversaryBand } from "@/components/anniversary/AnniversaryBand";
+import { AnniversaryCardLoader } from "@/components/anniversary/AnniversaryCardLoader";
 import { ClinicJsonLd } from "@/components/ClinicJsonLd";
 import { ContactCta } from "@/components/ContactCta";
 import { Faq } from "@/components/Faq";
@@ -16,6 +18,7 @@ export default function Home() {
     <main>
       <ClinicJsonLd />
       <Hero />
+      <AnniversaryBand />
       <StartTiles />
       <Milestones />
       <Services />
@@ -26,6 +29,7 @@ export default function Home() {
       <Faq />
       <ContactCta />
       <VisitUs />
+      <AnniversaryCardLoader />
     </main>
   );
 }

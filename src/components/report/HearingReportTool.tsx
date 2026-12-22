@@ -74,8 +74,8 @@ function blankReport(): ReportData {
   return {
     reportNo: newReportNo(),
     testDate: today(),
-    // "Audiologist Name" starts as the clinic audiologist; staff can change it per report.
-    patient: { name: "", age: "", sex: "", audiologistName, mobile: "", address: "" },
+    // The audiologist is fixed (see below); "Doctor Name" is typed in per report.
+    patient: { name: "", age: "", sex: "", doctorName: "", mobile: "", address: "" },
     scaleId: "clinic",
     degree: { right: "", left: "" },
     lossType: { right: "", left: "" },
@@ -107,7 +107,7 @@ function exampleReport(): ReportData {
     name: "Sample Patient",
     age: "45",
     sex: "Male",
-    audiologistName: report.patient.audiologistName,
+    doctorName: "Dr. Sample",
     mobile: "9876543210",
     address: "Sample address",
   };
@@ -351,13 +351,13 @@ export function HearingReportTool() {
                 onChange={(e) => update((d) => void (d.testDate = e.target.value))}
               />
             </Field>
-            <Field label="Audiologist name">
+            <Field label="Doctor name" hint="Optional. Printed next to the audiologist's name.">
               <input
                 className={styles.input}
-                value={data.patient.audiologistName}
+                value={data.patient.doctorName}
                 maxLength={50}
                 autoComplete="off"
-                onChange={(e) => update((d) => void (d.patient.audiologistName = e.target.value))}
+                onChange={(e) => update((d) => void (d.patient.doctorName = e.target.value))}
               />
             </Field>
           </div>

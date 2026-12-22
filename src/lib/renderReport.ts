@@ -31,8 +31,8 @@ export type ReportData = {
     name: string;
     age: string;
     sex: string;
-    /** "Audiologist Name" in the patient row; starts as the clinic audiologist and can be changed. */
-    audiologistName: string;
+    /** "Doctor Name" in the patient row, next to the audiologist. Optional; typed in per report. */
+    doctorName: string;
     mobile: string;
     address: string;
   };
@@ -192,10 +192,12 @@ export function drawReport(
   const fields: { label: string; value: string; weight: number }[] = [
     { label: "Patient's Name", value: orDash(data.patient.name), weight: 1.8 },
     { label: "Age/G", value: ageGender, weight: 1 },
-    { label: "Address", value: orDash(data.patient.address), weight: 1.9 },
+    { label: "Address", value: orDash(data.patient.address), weight: 1.7 },
     { label: "Mobile No.", value: orDash(data.patient.mobile), weight: 1.1 },
     { label: "Date", value: data.testDate ? formatDate(data.testDate) : "—", weight: 0.9 },
-    { label: "Audiologist Name", value: orDash(data.patient.audiologistName), weight: 1.4 },
+    // Always the clinic's audiologist (fixed in the tool); the doctor's name is typed in per report.
+    { label: "Audiologist Name", value: orDash(data.audiologist.name), weight: 1.3 },
+    { label: "Doctor Name", value: orDash(data.patient.doctorName), weight: 1.3 },
   ];
   const fieldsWidth = W - 2 * M - 48;
   const totalWeight = fields.reduce((sum, field) => sum + field.weight, 0);

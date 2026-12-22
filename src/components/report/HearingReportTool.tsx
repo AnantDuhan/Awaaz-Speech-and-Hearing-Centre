@@ -238,7 +238,7 @@ export function HearingReportTool() {
   };
 
   const fileName = (extension: string) =>
-    `hearing-report-${fileSlug(data.patient.name)}-${data.testDate || "undated"}.${extension}`;
+    `${fileSlug(data.patient.name)}-${data.testDate || "undated"}.${extension}`;
 
   const makeFile = async (format: "pdf" | "jpg") => {
     const image = await renderJpeg();

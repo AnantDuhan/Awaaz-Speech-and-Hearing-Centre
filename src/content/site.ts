@@ -495,7 +495,7 @@ export const team: Specialist[] = [
     role: "Audiologist & Speech Therapist",
     qualification: "DHLS, BASLP",
     registration: "A81403",
-    photo: "/pushpak-kumar.jpg",
+    photo: "/pushpak-kumar.jpeg",
     bio: "",
     experience: "",
     specializations: [],

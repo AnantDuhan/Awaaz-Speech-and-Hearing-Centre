@@ -24,7 +24,7 @@ import {
   type Thresholds,
 } from "@/lib/audiometry";
 import { jpegToPdf } from "@/lib/pdf";
-import { type ClinicInfo, drawReport, type ReportData } from "@/lib/renderReport";
+import { type ClinicInfo, drawReport, formatDate, type ReportData } from "@/lib/renderReport";
 import { LOGO_IMAGE } from "@/components/Logo";
 import ui from "@/styles/ui.module.css";
 import styles from "./HearingReportTool.module.css";
@@ -238,7 +238,7 @@ export function HearingReportTool() {
   };
 
   const fileName = (extension: string) =>
-    `${fileSlug(data.patient.name)}-${data.testDate || "undated"}.${extension}`;
+    `${fileSlug(data.patient.name)}-${data.testDate ? formatDate(data.testDate) : "undated"}.${extension}`;
 
   const makeFile = async (format: "pdf" | "jpg") => {
     const image = await renderJpeg();

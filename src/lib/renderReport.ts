@@ -189,25 +189,55 @@ export function drawReport(
   const sex = data.patient.sex.trim();
   const gender = sex === "Male" ? "M" : sex === "Female" ? "F" : sex;
   const ageGender = [age && /^\d+$/.test(age) ? `${age} Yrs.` : age, gender].filter(Boolean).join("/") || "—";
-  const fields: { label: string; value: string; weight: number }[] = [
-    { label: "Patient's Name", value: orDash(data.patient.name), weight: 1.8 },
-    { label: "Age/G", value: ageGender, weight: 1 },
-    { label: "Address", value: orDash(data.patient.address), weight: 1.7 },
-    { label: "Mobile No.", value: orDash(data.patient.mobile), weight: 1.1 },
-    { label: "Date", value: data.testDate ? formatDate(data.testDate) : "—", weight: 0.9 },
+  const fields: { label: string; value: string }[] = [
+    { label: "Patient's Name", value: orDash(data.patient.name) },
+    { label: "Age/G", value: ageGender },
+    { label: "Address", value: orDash(data.patient.address) },
+    { label: "Mobile No.", value: orDash(data.patient.mobile) },
+    { label: "Date", value: data.testDate ? formatDate(data.testDate) : "—" },
     // Always the clinic's audiologist (fixed in the tool); the doctor's name is typed in per report.
-    { label: "Audiologist Name", value: orDash(data.audiologist.name), weight: 1.3 },
-    { label: "Doctor Name", value: orDash(data.patient.doctorName), weight: 1.3 },
+    { label: "Audiologist Name", value: orDash(data.audiologist.name) },
+    { label: "Doctor Name", value: orDash(data.patient.doctorName) },
   ];
-  const fieldsWidth = W - 2 * M - 48;
-  const totalWeight = fields.reduce((sum, field) => sum + field.weight, 0);
-  let fieldX = M + 24;
-  for (const field of fields) {
-    const fieldWidth = (fieldsWidth * field.weight) / totalWeight;
-    write(field.label, fieldX, boxTop + 26, 15, 800, C.navy);
-    write(fit(field.value, fieldWidth - 16, 16, 600), fieldX, boxTop + 50, 16, 600, C.ink);
-    fieldX += fieldWidth;
+  // Equal gaps: each column is as wide as its label or its value, whichever is
+  // longer, and the space left over is shared equally between the columns, so the
+  // gap from one column to the next is the same all along the row. If the details
+  // don't fit, the widest columns are cut down to a common width (their text ends
+  // in "…", never shorter than their label) and the gaps stay at the minimum.
+  const rowLeft = M + 24;
+  const rowWidth = W - 2 * M - 48;
+  const minGap = 32;
+  const measure = (text: string, size: number, weight: number) => {
+    setFont(size, weight);
+    return ctx.measureText(text).width;
+  };
+  const labelWidths = fields.map((field) => measure(field.label, 15, 800));
+  const naturalWidths = fields.map((field, i) => Math.max(labelWidths[i], measure(field.value, 16, 600)));
+  const room = rowWidth - minGap * (fields.length - 1);
+  const capped = (cap: number) => naturalWidths.map((width, i) => Math.max(labelWidths[i], Math.min(width, cap)));
+  const total = (widths: number[]) => widths.reduce((sum, width) => sum + width, 0);
+  let columnWidths = naturalWidths;
+  if (total(naturalWidths) > room) {
+    let low = 0;
+    let high = Math.max(...naturalWidths);
+    for (let i = 0; i < 30; i++) {
+      const cap = (low + high) / 2;
+      if (total(capped(cap)) > room) high = cap;
+      else low = cap;
+    }
+    columnWidths = capped(low);
   }
+  // Measure what is actually printed (a shortened value is a little narrower than
+  // its cap), so the gaps come out equal in that case too.
+  const values = fields.map((field, i) => fit(field.value, columnWidths[i], 16, 600));
+  const printedWidths = values.map((value, i) => Math.max(labelWidths[i], measure(value, 16, 600)));
+  const gap = (rowWidth - total(printedWidths)) / (fields.length - 1);
+  let fieldX = rowLeft;
+  fields.forEach((field, i) => {
+    write(field.label, fieldX, boxTop + 26, 15, 800, C.navy);
+    write(values[i], fieldX, boxTop + 50, 16, 600, C.ink);
+    fieldX += printedWidths[i] + gap;
+  });
 // ---------------- audiograms ----------------
   const symbol = (ear: Ear, kind: "ac" | "bc", masked: boolean, x: number, y: number, r: number) => {
     ctx.save();

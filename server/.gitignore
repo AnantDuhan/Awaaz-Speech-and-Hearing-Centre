@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Local embedded database (DATABASE_URL=pglite://./.data/dev)
+.data/
+.env
+!.env.example
+drizzle/meta

@@ -41,7 +41,7 @@ Open `/tools` (or `/tools/hearing-report` directly). Neither is linked anywhere 
 - **Signature:** a line to sign on, then the audiologist's name, qualifications ("DHLS, BASLP", from `team` in `src/content/site.ts`) and CRR no. There's no "Signature & Stamp" caption.
 - **PTA, degree and type of hearing loss:** PTA is the average of the air-conduction thresholds at 500, 1000 and 2000 Hz for each ear. The degree comes from the audiologist's scale: 0–15 Normal Hearing Level, 16–25 Minimal, 26–40 Mild, 41–55 Moderate, 56–70 Moderately Severe, 71–90 Severe, above 90 Profound (upper limits inclusive). For each ear, the "Degree" dropdown starts on the degree worked out from the PTA ("From PTA: …"), and the audiologist can pick a different one. The "Type" dropdown beside it (—, Conductive, Mixed, Sensorineural) adds the type into the degree: "Mild Hearing Loss" + Mixed prints "Mild Mixed Hearing Loss", and — adds nothing. Type is switched off for "Normal Hearing Level". The report prints this in the "Degree & Type of Hearing Loss" row. The scale is `SCALES.clinic` in `src/lib/audiometry.ts`.
 - **Logo:** the clinic's picture (woman with a hearing aid, from the printed form). The full picture is in the site header and the report letterhead (`src/components/aawaz-logo.jpg`). A square crop is used for the browser tab, phone home screen and installed app (`src/app/icon.png`, `apple-icon.png`, `favicon.ico`, `public/tools-icon-*.png`).
-- **Not a secure system:** anyone with the address can open the tool and make a report-looking image. The report number and "call to verify" line are the safeguard. For real access control, move it behind a login.
+- **Not a secure system:** anyone with the address can open the tool and make a report-looking image. The report number and "call to verify" line are the safeguard. The staff area (`/admin`, below) puts the same tool behind a sign-in and keeps every report on record.
 - **Logic** is in `src/lib/audiometry.ts`, and the drawing is in `src/lib/renderReport.ts`.
 
 ### Offline use
@@ -58,6 +58,16 @@ Open `/tools` (or `/tools/hearing-report` directly). Neither is linked anywhere 
 - **Not in `next dev`:** the worker only registers in a production build. To try it, run `npm run build && npx serve out`, open the tool, then switch off Wi-Fi.
 
 A floating WhatsApp button appears on every page.
+
+## Staff area (`/admin`) and its API (`server/`)
+
+Staff sign in at `/admin` to register patients and save hearing reports. Like `/tools`, it isn't linked from the site, isn't in the sitemap and is never indexed.
+
+- **Pages:** sign-in (a temporary password must be changed first), dashboard, patients (search, register with consent, profile with a hearing-over-time chart, export or erase for admins), reports (list, new, draft, final with versions), staff and roles, audit log, and settings (branches). Admin-only pages are hidden from other roles, and the API refuses them anyway.
+- **New reports use the report tool above**: the same form, preview, PDF and WhatsApp share. In the staff area it starts with the patient's details filled in, and has **Save draft**, **Finalise** (audiologists and admins) and **Correct** (a final report becomes version 2, with a reason). The report number comes from the server. `/tools/hearing-report` itself is unchanged and still saves nothing.
+- **Data:** every page is drawn in the browser from the staff API at `/api`. The site stays a static export. Netlify passes `/api/*` to the API once it's hosted (`netlify.toml`). The API's setup, hosting and the clinic's legal checklist are in [server/README.md](server/README.md), and every endpoint is in [server/API.md](server/API.md).
+- **Locally:** run the API (`cd server && npm run dev`, see its README), then `npm run dev` here. `next.config.ts` passes `/api` to `http://localhost:8787` in development only (set `STAFF_API_URL` to use another address).
+- **Code:** pages in `src/app/admin/`, their components in `src/components/admin/`, the API client in `src/lib/staffApi.ts`. The site's build, type-check and lint skip `server/`.
 
 ## Anniversary
 
@@ -85,7 +95,7 @@ Run `npm run check:launch`. It lists every placeholder and unreviewed item in `s
 
 ## Privacy
 
-The checklist runs entirely in the browser. Nothing is stored or sent unless the parent taps "Send these answers on WhatsApp". If you later add a form that collects patient or child details, that is health data under India's DPDP Act 2023. Keep it minimal, add a clear consent line, and get proper advice.
+The checklist runs entirely in the browser. Nothing is stored or sent unless the parent taps "Send these answers on WhatsApp". Patient and child details that staff save through the staff API are personal data under India's DPDP Act 2023: see the checklist in [server/README.md](server/README.md#the-law-what-the-clinic-still-has-to-do).
 
 ## Structure
 
@@ -103,6 +113,10 @@ src/
   styles/ui.module.css    Shared container, headings, buttons
   fonts/                  Nunito (SIL Open Font License, see OFL.txt)
 scripts/check-launch.mjs  The launch checklist
+src/app/admin/            Staff area pages (sign-in, patients, reports…)
+src/components/admin/     The staff area's components and styles
+src/lib/staffApi.ts       Client for the staff API
+server/                   Staff API (its own package, see server/README.md)
 ```
 
 To change colours, edit the tokens at the top of `src/app/globals.css`. `--highlight` (yellow) and `--accent` (blue) are the two main ones.

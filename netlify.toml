@@ -3,3 +3,12 @@
 [build]
   command = "npm run build"
   publish = "out"
+
+# Staff API (server/). Once it's hosted, uncomment this and put in its address.
+# Netlify then passes /api/* through to it, so the site and the API share one
+# address and the sign-in cookie stays first-party (Safari blocks third-party ones).
+# [[redirects]]
+#   from = "/api/*"
+#   to = "https://YOUR-API-HOST/api/:splat"
+#   status = 200
+#   force = true

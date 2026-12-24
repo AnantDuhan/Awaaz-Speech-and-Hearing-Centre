@@ -47,6 +47,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // Staff API: always straight to the network, never cached (it carries patient data).
+  if (url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
     // Pages: always the latest version when online, the saved copy when not.

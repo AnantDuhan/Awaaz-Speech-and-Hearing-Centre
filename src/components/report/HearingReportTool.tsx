@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { site, team } from "@/content/site";
+import { team } from "@/content/site";
 import {
   ALL_FREQUENCIES,
   BC_FREQUENCIES,
@@ -23,25 +23,11 @@ import {
   STATUS_OPTIONS,
   type Thresholds,
 } from "@/lib/audiometry";
-import { jpegToPdf } from "@/lib/pdf";
-import { type ClinicInfo, drawReport, formatDate, type ReportData } from "@/lib/renderReport";
-import { LOGO_IMAGE } from "@/components/Logo";
+import { drawReport, type ReportData } from "@/lib/renderReport";
 import ui from "@/styles/ui.module.css";
 import styles from "./HearingReportTool.module.css";
+import { canShareFiles, CLINIC, makeReportFile, saveFile, shareFile, useReportAssets } from "./reportFiles";
 
-// Letterhead for the printed report, copied from the clinic's own audiogram form.
-const CLINIC: ClinicInfo = {
-  name: "Aawaz Speech & Hearing Centre",
-  role: "Audiologist & Speech Therapist",
-  branches: [
-    { label: "Main Branch", address: "Old Avas Vikas, Kashipur (U.S. Nagar), Uttarakhand" },
-    { label: "Jaspur Branch", address: "Jaspur (U.S. Nagar), Uttarakhand" },
-    { label: "Bazpur Branch", address: "Bazpur (U.S. Nagar), Uttarakhand" },
-    { label: "Ramnagar Branch", address: "Ramnagar (Nainital), Uttarakhand" },
-  ],
-  phone: site.phone.display,
-  email: "aawazksp@yahoo.com",
-};
 const REPORT_PREFIX = "AWZ";
 const EARS: Ear[] = ["left", "right"];
 const EAR_LABEL: Record<Ear, string> = { right: "Right ear", left: "Left ear" };
@@ -67,7 +53,7 @@ function newReportNo() {
   return `${REPORT_PREFIX}-${date}-${time}`;
 }
 
-function blankReport(): ReportData {
+export function blankReport(): ReportData {
   const member = team.find((person) => !isPlaceholder(person.name));
   const real = (value: string | undefined) => (value && !isPlaceholder(value) ? value : "");
   const audiologistName = "Pushpak Kumar";
@@ -119,17 +105,6 @@ function exampleReport(): ReportData {
   return report;
 }
 
-/** Keeps letters from any script (so Hindi names survive), drops everything else. */
-function fileSlug(text: string) {
-  return (
-    text
-      .trim()
-      .toLowerCase()
-      .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
-      .replace(/^-|-$/g, "") || "patient"
-  );
-}
-
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className={styles.field}>
@@ -140,25 +115,23 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-export function HearingReportTool() {
-  const [data, setData] = useState<ReportData>(blankReport);
-  const [fontFamily] = useState(
-    () => getComputedStyle(document.body).fontFamily || "system-ui, sans-serif",
-  );
-  const [fontsReady, setFontsReady] = useState(false);
-  const [logoImage, setLogoImage] = useState<HTMLImageElement | null>(null);
-  const [logoFailed, setLogoFailed] = useState(false);
+export type HearingReportToolProps = {
+  /** Starting content: a saved draft, or a new report with the patient's details filled in. */
+  initialData?: ReportData;
+  /**
+   * Staff area only. These controls (save, finalise…) replace the "nothing is
+   * saved" note and the example and reset buttons, and the report number becomes
+   * the one the server gives. `replace` swaps in new content, e.g. that number.
+   */
+  renderActions?: (data: ReportData, replace: (next: ReportData) => void) => ReactNode;
+};
+
+export function HearingReportTool({ initialData, renderActions }: HearingReportToolProps = {}) {
+  const staff = renderActions !== undefined;
+  const [data, setData] = useState<ReportData>(() => initialData ?? blankReport());
+  const { assets, logoFailed } = useReportAssets();
   const [status, setStatus] = useState("");
-  const [canShare] = useState(() => {
-    try {
-      return (
-        typeof navigator.canShare === "function" &&
-        navigator.canShare({ files: [new File([""], "report.pdf", { type: "application/pdf" })] })
-      );
-    } catch {
-      return false;
-    }
-  });
+  const [canShare] = useState(canShareFiles);
   const previewRef = useRef<HTMLCanvasElement>(null);
 
   const update = (change: (draft: ReportData) => void) =>
@@ -168,45 +141,16 @@ export function HearingReportTool() {
       return next;
     });
 
-  // Wait for the site font so the report doesn't render in a fallback font.
+  // Redraw the preview after every change, once the font and logo have loaded.
   useEffect(() => {
-    let cancelled = false;
-    Promise.all([600, 700, 800, 900].map((weight) => document.fonts.load(`${weight} 16px ${fontFamily}`)))
-      .then(() => document.fonts.ready)
-      .catch(() => undefined)
-      .then(() => {
-        if (!cancelled) setFontsReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [fontFamily]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const image = new Image();
-    image.onload = () => {
-      if (!cancelled) setLogoImage(image);
-    };
-    image.onerror = () => {
-      if (!cancelled) setLogoFailed(true);
-    };
-    image.src = LOGO_IMAGE.src;
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Redraw the preview after every change.
-  useEffect(() => {
-    if (!fontsReady || !logoImage) return;
+    if (!assets) return;
     const frame = requestAnimationFrame(() => {
       const canvas = previewRef.current;
       if (!canvas) return;
-      drawReport(canvas, data, CLINIC, { scale: 1, fontFamily }, logoImage);
+      drawReport(canvas, data, CLINIC, { scale: 1, fontFamily: assets.fontFamily }, assets.logoImage);
     });
     return () => cancelAnimationFrame(frame);
-  }, [data, fontsReady, fontFamily, logoImage]);
+  }, [data, assets]);
 
   const scale: Scale = SCALES[data.scaleId];
   const pta = {
@@ -226,31 +170,7 @@ export function HearingReportTool() {
     0,
   );
 
-  /** Draws the A4 landscape report at 300 dpi and returns it as a JPEG. */
-  const renderJpeg = async () => {
-    if (!logoImage) return null;
-    const canvas = document.createElement("canvas");
-    drawReport(canvas, data, CLINIC, { scale: 2, fontFamily }, logoImage);
-    const blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, "image/jpeg", 0.9);
-    });
-    return blob ? { blob, width: canvas.width, height: canvas.height } : null;
-  };
-
-  const fileName = (extension: string) =>
-    `${fileSlug(data.patient.name)}-${data.testDate ? formatDate(data.testDate) : "undated"}.${extension}`;
-
-  const makeFile = async (format: "pdf" | "jpg") => {
-    const image = await renderJpeg();
-    if (!image) return null;
-    if (format === "jpg") return new File([image.blob], fileName("jpg"), { type: "image/jpeg" });
-    const bytes = new Uint8Array(await image.blob.arrayBuffer());
-    const pdf = jpegToPdf(bytes, image.width, image.height, {
-      title: `Audiogram${data.patient.name.trim() ? ` — ${data.patient.name.trim()}` : ""}`,
-      author: CLINIC.name,
-    });
-    return new File([pdf], fileName("pdf"), { type: "application/pdf" });
-  };
+  const makeFile = async (format: "pdf" | "jpg") => (assets ? makeReportFile(data, format, assets) : null);
 
   const download = async (format: "pdf" | "jpg") => {
     const file = await makeFile(format);
@@ -258,26 +178,16 @@ export function HearingReportTool() {
       setStatus("Sorry, the report couldn't be created in this browser.");
       return;
     }
-    const url = URL.createObjectURL(file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = file.name;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    saveFile(file);
     setStatus(`Saved ${file.name}`);
   };
 
   const share = async () => {
     const file = await makeFile("pdf");
     if (!file) return;
-    try {
-      await navigator.share({ files: [file], title: "Hearing test report" });
-      setStatus("Shared.");
-    } catch (error) {
-      if ((error as DOMException)?.name !== "AbortError") setStatus("Sharing didn't work — download the PDF instead.");
-    }
+    const result = await shareFile(file);
+    if (result === "shared") setStatus("Shared.");
+    else if (result === "failed") setStatus("Sharing didn't work — download the PDF instead.");
   };
 
   const startNew = () => {
@@ -293,22 +203,28 @@ export function HearingReportTool() {
   };
 
   return (
-    <div className={styles.layout}>
+    <div className={staff ? `${styles.layout} ${styles.layoutStaff}` : styles.layout}>
       <div className={styles.form}>
-        <p className={styles.privacy} role="note">
-          <strong>Private by design:</strong> nothing you type is saved or sent anywhere. The report is
-          drawn in this browser and disappears when you close the page. Downloaded images are saved
-          on this device.
-        </p>
+        {staff ? (
+          <div className={styles.staffBar}>{renderActions(data, setData)}</div>
+        ) : (
+          <>
+            <p className={styles.privacy} role="note">
+              <strong>Private by design:</strong> nothing you type is saved or sent anywhere. The report is
+              drawn in this browser and disappears when you close the page. Downloaded images are saved
+              on this device.
+            </p>
 
-        <div className={styles.toolbar}>
-          <button type="button" className={styles.secondary} onClick={() => setData(exampleReport())}>
-            Load example
-          </button>
-          <button type="button" className={styles.secondary} onClick={startNew}>
-            Start a new report
-          </button>
-        </div>
+            <div className={styles.toolbar}>
+              <button type="button" className={styles.secondary} onClick={() => setData(exampleReport())}>
+                Load example
+              </button>
+              <button type="button" className={styles.secondary} onClick={startNew}>
+                Start a new report
+              </button>
+            </div>
+          </>
+        )}
 
         <fieldset className={styles.section}>
           <legend className={styles.legend}>Patient</legend>
@@ -541,11 +457,12 @@ export function HearingReportTool() {
                 maxLength={30}
               />
             </Field>
-            <Field label="Report no.">
+            <Field label="Report no." hint={staff ? "Given by the server when the report is first saved." : undefined}>
               <input
                 className={styles.input}
                 value={data.reportNo}
                 maxLength={30}
+                readOnly={staff}
                 onChange={(e) => update((d) => void (d.reportNo = e.target.value))}
               />
             </Field>
@@ -560,7 +477,7 @@ export function HearingReportTool() {
             <button
               type="button"
               className={`${ui.btn} ${ui.btnSmall} ${ui.btnAccent} ${styles.action}`}
-              disabled={!fontsReady || !logoImage}
+              disabled={!assets}
               onClick={() => download("pdf")}
             >
               Download PDF
@@ -569,7 +486,7 @@ export function HearingReportTool() {
               <button
                 type="button"
                 className={`${ui.btn} ${ui.btnSmall} ${styles.action} ${styles.actionOutline}`}
-                disabled={!fontsReady || !logoImage}
+                disabled={!assets}
                 onClick={share}
               >
                 Share PDF
@@ -581,7 +498,7 @@ export function HearingReportTool() {
             <button
               type="button"
               className={styles.linkButton}
-              disabled={!fontsReady || !logoImage}
+              disabled={!assets}
               onClick={() => download("jpg")}
             >
               Download as JPEG image

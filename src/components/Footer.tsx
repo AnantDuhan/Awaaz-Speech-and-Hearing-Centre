@@ -33,6 +33,8 @@ export function Footer() {
           <Link href="/services">All services</Link>
           <Link href="/checklist">Milestone checklist</Link>
           <Link href="/#faq">Questions</Link>
+          <Link href="/privacy-policy">Privacy policy</Link>
+          <Link href="/terms-and-conditions">Terms and conditions</Link>
         </nav>
 
         <p className={styles.copyright}>

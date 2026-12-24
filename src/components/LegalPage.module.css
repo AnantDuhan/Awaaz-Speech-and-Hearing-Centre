@@ -1,0 +1,42 @@
+.document {
+  display: grid;
+  gap: 28px;
+  max-width: 900px;
+  margin-inline: auto;
+}
+
+.document section {
+  display: grid;
+  gap: 12px;
+}
+
+.document h2 {
+  margin-top: 4px;
+  font-size: clamp(1.375rem, 1.1rem + 1vw, 1.75rem);
+  line-height: 1.2;
+  font-weight: 900;
+}
+
+.document p,
+.document ul {
+  max-width: 78ch;
+  color: var(--muted);
+}
+
+.document ul {
+  margin: 0;
+  padding-left: 1.4rem;
+}
+
+.document li + li {
+  margin-top: 8px;
+}
+
+.document strong {
+  color: var(--ink);
+}
+
+.updated {
+  font-size: 0.9375rem;
+  font-weight: 800;
+}

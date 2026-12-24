@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The API server (server/) is checked by its own `npm run typecheck` and tests.
+    "server/**",
   ]),
 ]);
 

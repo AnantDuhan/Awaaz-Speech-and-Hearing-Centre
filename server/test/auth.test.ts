@@ -147,6 +147,49 @@ describe("multi-factor authentication", () => {
     expect(reused.body.message).toBe("The authenticator or recovery code is invalid.");
   });
 
+  it("requires a reset password change before verifying MFA, then blocks records until MFA succeeds", async () => {
+    const admin = await t.as("admin");
+    const user = await t.addUser("audiologist");
+    const enrollment = request.agent(t.app);
+    await enrollment.post("/api/auth/login").send({ email: user.email, password: user.password }).expect(200);
+    const setup = await enrollment.post("/api/auth/mfa/setup").expect(200);
+    await enrollment.post("/api/auth/mfa/enable").send({ code: totpCode(setup.body.secret) }).expect(200);
+
+    await admin
+      .post(`/api/users/${user.id}/reset-password`)
+      .send({ temporaryPassword: "fresh-temporary-password" })
+      .expect(204);
+
+    const resetSession = request.agent(t.app);
+    const login = await resetSession
+      .post("/api/auth/login")
+      .send({ email: user.email, password: "fresh-temporary-password" })
+      .expect(200);
+    expect(login.body.user).toMatchObject({ mustChangePassword: true, mfaVerificationRequired: true });
+    const blockedForPassword = await resetSession.get("/api/patients").expect(403);
+    expect(blockedForPassword.body.error).toBe("password_change_required");
+
+    await resetSession
+      .post("/api/auth/password")
+      .send({ currentPassword: "fresh-temporary-password", newPassword: "new-secure-password" })
+      .expect(204);
+    const me = await resetSession.get("/api/auth/me").expect(200);
+    expect(me.body.user).toMatchObject({ mustChangePassword: false, mfaVerificationRequired: true });
+    const blockedForMfa = await resetSession.get("/api/patients").expect(403);
+    expect(blockedForMfa.body.error).toBe("mfa_verification_required");
+
+    await resetSession.post("/api/auth/mfa/verify").send({ code: "invalid" }).expect(400);
+    await resetSession
+      .post("/api/auth/mfa/verify")
+      .send({ code: totpCode(setup.body.secret, Date.now() + 30_000) })
+      .expect(204);
+    await resetSession.get("/api/patients").expect(200);
+    await resetSession
+      .post("/api/auth/mfa/verify")
+      .send({ code: totpCode(setup.body.secret, Date.now() + 60_000) })
+      .expect(409);
+  });
+
   it("rate-limits repeated invalid enrollment codes", async () => {
     const user = await t.addUser("audiologist");
     const agent = request.agent(t.app);

@@ -16,6 +16,7 @@ export type SessionUser = {
   mustChangePassword: boolean;
   mfaEnabled: boolean;
   mfaEnrollmentRequired: boolean;
+  mfaVerificationRequired: boolean;
 };
 
 const HOUR = 3_600_000;
@@ -31,7 +32,12 @@ export function cookieOptions(config: Config): CookieOptions {
   };
 }
 
-export async function createSession(db: Db, config: Config, userId: string, meta: { ip?: string; userAgent?: string }) {
+export async function createSession(
+  db: Db,
+  config: Config,
+  userId: string,
+  meta: { ip?: string; userAgent?: string; mfaVerified: boolean },
+) {
   // Tidy up: sessions that have ended are no use to anyone.
   await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
   const token = randomBytes(32).toString("base64url");
@@ -39,6 +45,7 @@ export async function createSession(db: Db, config: Config, userId: string, meta
     id: tokenId(token),
     userId,
     expiresAt: new Date(Date.now() + config.SESSION_IDLE_HOURS * HOUR),
+    mfaVerified: meta.mfaVerified,
     ip: meta.ip ?? null,
     userAgent: meta.userAgent?.slice(0, 300) ?? null,
   });
@@ -83,6 +90,10 @@ export async function findSession(db: Db, config: Config, token: string) {
     mustChangePassword: row.user.mustChangePassword,
     mfaEnabled: row.user.mfaEnabledAt !== null,
     mfaEnrollmentRequired: (row.user.role === "admin" || row.user.role === "audiologist") && row.user.mfaEnabledAt === null,
+    mfaVerificationRequired:
+      (row.user.role === "admin" || row.user.role === "audiologist") &&
+      row.user.mfaEnabledAt !== null &&
+      !row.session.mfaVerified,
   };
   return { id, user, refreshed };
 }

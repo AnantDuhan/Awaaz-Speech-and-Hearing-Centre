@@ -126,8 +126,8 @@ export default function PrivacyPolicyPage() {
       <section>
         <h2>How to contact us</h2>
         <p>
-          Contact our Privacy Contact by <a href={links.email}>email at {site.email}</a>,{" "}
-          <a href={links.call}>phone at {site.phone.display}</a>, or in person at any branch. Our published address is{" "}
+          Contact our Privacy Contact by emailing at <a href={links.email}>{site.email}</a>,{" "} phone at{" "}
+          <a href={links.call}>{site.phone.display}</a>, or in person at any branch. Our published address is{" "}
           {fullAddress}.
         </p>
       </section>

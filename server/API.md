@@ -22,12 +22,13 @@ Lists take `page` (from 1) and `pageSize`, and return `{ items, page, pageSize, 
 
 | | Who | |
 | --- | --- | --- |
-| `POST /auth/login` | anyone | `{ email, password, mfaCode? }` → `{ user }` and the session cookie. Admins and audiologists must supply a TOTP or unused recovery code once enrolled. Limited to 10 tries per 15 minutes. |
+| `POST /auth/login` | anyone | `{ email, password, mfaCode? }` → `{ user }` and the session cookie. Admins and audiologists must supply a TOTP or unused recovery code once enrolled, unless a reset/temporary password must be changed first. In that case patient data stays blocked until the password is changed and MFA is verified. Limited to 10 tries per 15 minutes. |
 | `POST /auth/logout` | anyone | Ends the session. 204. |
-| `GET /auth/me` | staff | `{ user }`, including `branchId`, `mustChangePassword`, `mfaEnabled` and `mfaEnrollmentRequired`. Works while changing a temporary password or setting up MFA. |
-| `POST /auth/password` | staff | `{ currentPassword, newPassword }` (10+ characters). Signs out other devices. 204. |
+| `GET /auth/me` | staff | `{ user }`, including `branchId`, `mustChangePassword`, `mfaEnabled`, `mfaEnrollmentRequired` and `mfaVerificationRequired`. Works while changing a temporary password or completing MFA. |
+| `POST /auth/password` | staff | `{ currentPassword, newPassword }` (10+ characters). Signs out other devices. A password-reset user is routed to MFA verification after changing their password. 204. |
 | `POST /auth/mfa/setup` | admin, audiologist | Creates or returns the pending authenticator secret and `otpauth://` setup URI. Requires `MFA_ENCRYPTION_KEY`. |
 | `POST /auth/mfa/enable` | admin, audiologist | `{ code }` verifies the first TOTP and returns 10 one-time recovery codes. Save them securely; they are never shown again. |
+| `POST /auth/mfa/verify` | admin, audiologist | `{ code }` verifies a TOTP or consumes a recovery code for a session awaiting its second factor. 204. |
 
 ## Staff accounts (admin)
 
@@ -37,7 +38,7 @@ Lists take `page` (from 1) and `pageSize`, and return `{ items, page, pageSize, 
 | `POST /users` | `{ name, email, role, branchId?, temporaryPassword }`. Role is `admin`, `audiologist` or `frontdesk`. 201. |
 | `PATCH /users/:id` | Any of `{ name, role, branchId, active }`. Deactivating someone, or changing their role, signs them out. There must always be one active admin, and admins can't deactivate themselves. |
 | `DELETE /users/:id` | Permanently removes an account and signs them out. Historical audit entries retain the staff ID and name. Admins can't delete themselves or the last active admin. 204. |
-| `POST /users/:id/reset-password` | `{ temporaryPassword }`. They must change it at next sign-in. 204. |
+| `POST /users/:id/reset-password` | `{ temporaryPassword }`. They must change it at next sign-in before completing MFA; patient-data endpoints remain blocked until both steps are complete. 204. |
 | `POST /users/:id/reset-mfa` | Another admin resets an admin's or audiologist's MFA and signs them out. The affected person must enroll again. |
 
 Deleting an account requires confirmation in the staff screen. Deactivation remains available when the account should be retained for reactivation.

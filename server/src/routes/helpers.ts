@@ -71,7 +71,7 @@ export async function requireUser(db: Executor, id: string) {
 
 type UserRow = typeof users.$inferSelect;
 /** A staff member as the API shows them: never the password hash. */
-export const publicUser = (user: UserRow) => ({
+export const publicUser = (user: UserRow, mfaVerificationRequired?: boolean) => ({
   id: user.id,
   name: user.name,
   email: user.email,
@@ -81,6 +81,7 @@ export const publicUser = (user: UserRow) => ({
   mustChangePassword: user.mustChangePassword,
   mfaEnabled: user.mfaEnabledAt !== null,
   mfaEnrollmentRequired: (user.role === "admin" || user.role === "audiologist") && user.mfaEnabledAt === null,
+  ...(mfaVerificationRequired === undefined ? {} : { mfaVerificationRequired }),
   lastLoginAt: user.lastLoginAt,
   createdAt: user.createdAt,
 });

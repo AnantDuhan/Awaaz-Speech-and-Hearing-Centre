@@ -59,10 +59,13 @@ export function StaffApp({ children }: { children: ReactNode }) {
       router.replace(`${SIGN_IN}${back && back !== "/admin" ? `?next=${encodeURIComponent(back)}` : ""}`);
     }
     if (state.status === "in") {
-      if (state.user.mustChangePassword && pathname !== PASSWORD) router.replace(PASSWORD);
-      else if (state.user.mfaEnrollmentRequired && pathname !== MFA) router.replace(MFA);
-      else if (!state.user.mfaEnrollmentRequired && pathname === MFA) router.replace("/admin");
-      else if (pathname === SIGN_IN) {
+      if (state.user.mustChangePassword) {
+        if (pathname !== PASSWORD) router.replace(PASSWORD);
+      } else if (state.user.mfaEnrollmentRequired || state.user.mfaVerificationRequired) {
+        if (pathname !== MFA) router.replace(MFA);
+      } else if (pathname === MFA) {
+        router.replace("/admin");
+      } else if (pathname === SIGN_IN) {
         const next = new URLSearchParams(window.location.search).get("next");
         router.replace(next && next.startsWith("/admin") ? next : "/admin");
       }
@@ -120,7 +123,12 @@ export function StaffApp({ children }: { children: ReactNode }) {
   if (pathname === SIGN_IN) return <div className={styles.loading}>Signing in…</div>;
 
   const session: Session = { user: state.user, setUser, signOut };
-  const bare = pathname === PASSWORD || pathname === MFA || state.user.mustChangePassword || state.user.mfaEnrollmentRequired;
+  const bare =
+    pathname === PASSWORD ||
+    pathname === MFA ||
+    state.user.mustChangePassword ||
+    state.user.mfaEnrollmentRequired ||
+    state.user.mfaVerificationRequired;
   return (
     <SessionContext.Provider value={session}>
       {bare ? children : <Shell pathname={pathname}>{children}</Shell>}

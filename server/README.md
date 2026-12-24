@@ -98,7 +98,7 @@ Tables are in `src/db/schema.ts`. After changing it, run `npm run db:generate` t
 
 ## Security built in
 
-- Passwords: Argon2id. New staff get a temporary password and must change it before anything else. Changing or resetting a password signs that person out on every other device. Deactivating someone signs them out at once.
+- Passwords: Argon2id. New staff get a temporary password and must change it before anything else. For an admin or audiologist with MFA, a reset-password sign-in is limited to changing that password first; MFA verification is required immediately afterwards and before any patient data is available. Changing or resetting a password signs that person out on every other device. Deactivating someone signs them out at once.
 - Sessions: a random token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie limited to `/api`. Only its SHA-256 is stored. A session ends after 12 hours without use, and after 7 days in any case.
 - Sign-in: 10 tries per 15 minutes for each address and email. A wrong email and a wrong password get the same answer and take the same time. Admins and audiologists must set up TOTP MFA; recovery codes are single-use. The TOTP secret is encrypted at rest using `MFA_ENCRYPTION_KEY`. Keep a protected copy of this key; a lost key requires an admin to reset affected accounts' MFA.
 - Requests: changes from other websites are refused (`Origin` check), bodies must be JSON, and every input is checked. Thresholds must be −10 to 120 dB HL at the tool's own frequencies, and degrees must come from the clinic's scale.

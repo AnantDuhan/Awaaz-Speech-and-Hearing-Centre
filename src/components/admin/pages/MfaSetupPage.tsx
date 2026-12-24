@@ -9,6 +9,7 @@ import styles from "../admin.module.css";
 
 export function MfaSetupPage() {
   const { user, setUser } = useStaff();
+  const verificationRequired = user.mfaVerificationRequired;
   const [setup, setSetup] = useState<{ secret: string; setupUri: string } | null>(null);
   const [code, setCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
@@ -16,6 +17,7 @@ export function MfaSetupPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (verificationRequired || !user.mfaEnrollmentRequired) return;
     let cancelled = false;
     api.auth.mfaSetup().then(
       (result) => {
@@ -28,15 +30,21 @@ export function MfaSetupPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [user.mfaEnrollmentRequired, verificationRequired]);
 
   const enable = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const result = await api.auth.mfaEnable(code);
-      setRecoveryCodes(result.recoveryCodes);
+      if (verificationRequired) {
+        await api.auth.mfaVerify(code);
+        const { user: updated } = await api.auth.me();
+        setUser(updated);
+      } else {
+        const result = await api.auth.mfaEnable(code);
+        setRecoveryCodes(result.recoveryCodes);
+      }
     } catch (problem) {
       setError(problem);
     } finally {
@@ -62,12 +70,18 @@ export function MfaSetupPage() {
         <div className={styles.signInCard}>
           <div className={styles.titleBlock}>
             <h1 className={styles.title} style={{ fontSize: 30 }}>
-              {recoveryCodes ? "Save your recovery codes" : "Set up multi-factor authentication"}
+              {recoveryCodes
+                ? "Save your recovery codes"
+                : verificationRequired
+                  ? "Verify multi-factor authentication"
+                  : "Set up multi-factor authentication"}
             </h1>
             <p className={styles.cardNote}>
               {recoveryCodes
                 ? "These codes are shown once. Keep them somewhere private and separate from your password."
-                : `Hi ${user.name}. Admin and audiologist accounts need an authenticator app to protect patient records.`}
+                : verificationRequired
+                  ? `Hi ${user.name}. Change your password first, then enter an authenticator code to finish signing in.`
+                  : `Hi ${user.name}. Admin and audiologist accounts need an authenticator app to protect patient records.`}
             </p>
           </div>
           <ErrorNotice error={error} />
@@ -84,6 +98,29 @@ export function MfaSetupPage() {
                 {busy ? "Continuing…" : "I saved these codes"}
               </button>
             </>
+          ) : verificationRequired ? (
+            <form className={styles.form} onSubmit={enable}>
+              <Field
+                label="Authenticator or recovery code"
+                htmlFor="mfa-code"
+                hint="Enter a six-digit code from your authenticator app, or one unused recovery code."
+              >
+                <input
+                  id="mfa-code"
+                  type="text"
+                  inputMode="text"
+                  autoComplete="one-time-code"
+                  required
+                  maxLength={32}
+                  className={styles.input}
+                  value={code}
+                  onChange={(event) => setCode(event.target.value.trim())}
+                />
+              </Field>
+              <button type="submit" className={styles.btn} disabled={busy || !code.trim()}>
+                {busy ? "Verifying…" : "Verify and continue"}
+              </button>
+            </form>
           ) : setup ? (
             <form className={styles.form} onSubmit={enable}>
               <div className={styles.notice}>

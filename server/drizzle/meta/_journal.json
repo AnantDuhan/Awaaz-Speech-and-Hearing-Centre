@@ -36,6 +36,13 @@
       "when": 1798107892371,
       "tag": "0004_wild_tattoo",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798130393991,
+      "tag": "0005_colorful_hairball",
+      "breakpoints": true
     }
   ]
 }

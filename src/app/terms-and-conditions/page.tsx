@@ -87,8 +87,8 @@ export default function TermsAndConditionsPage() {
         <h2>Changes and contact</h2>
         <p>
           We may update these terms by publishing a revised version on this page. The latest update date appears at
-          the top. For questions, contact us by <a href={links.email}>email at {site.email}</a>,{" "}
-          <a href={links.call}>phone at {site.phone.display}</a>, or visit us at {fullAddress}.
+          the top. For questions, contact us by emailing at <a href={links.email}>{site.email}</a>,{" "}
+          phone at{" "}<a href={links.call}>{site.phone.display}</a>, or visit us at {fullAddress}.
         </p>
       </section>
     </LegalPage>

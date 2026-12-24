@@ -19,6 +19,7 @@ export type SessionUser = {
   mustChangePassword: boolean;
   mfaEnabled: boolean;
   mfaEnrollmentRequired: boolean;
+  mfaVerificationRequired: boolean;
 };
 
 export type Branch = { id: string; code: string; name: string; address: string; active: boolean; createdAt: string };
@@ -290,6 +291,7 @@ export const api = {
       request<void>("POST", "/auth/password", { currentPassword, newPassword }),
     mfaSetup: () => request<{ secret: string; setupUri: string }>("POST", "/auth/mfa/setup"),
     mfaEnable: (code: string) => request<{ recoveryCodes: string[] }>("POST", "/auth/mfa/enable", { code }),
+    mfaVerify: (code: string) => request<void>("POST", "/auth/mfa/verify", { code }),
   },
   branches: {
     list: () => get<{ items: Branch[] }>("/branches"),

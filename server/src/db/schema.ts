@@ -65,6 +65,7 @@ export const sessions = pgTable(
     createdAt: createdAt(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    mfaVerified: boolean("mfa_verified").notNull().default(false),
     ip: text("ip"),
     userAgent: text("user_agent"),
   },

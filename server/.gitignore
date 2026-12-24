@@ -4,5 +4,4 @@ dist/
 .data/
 .env
 !.env.example
-drizzle/meta
 .neon

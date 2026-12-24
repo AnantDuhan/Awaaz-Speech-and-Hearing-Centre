@@ -19,6 +19,14 @@ import styles from "./admin.module.css";
 type AuthState = "loading" | "ready" | "error";
 
 export function StaffHearingReport() {
+  return (
+    <div className={styles.embedded}>
+      <StaffHearingReportInner />
+    </div>
+  );
+}
+
+function StaffHearingReportInner() {
   const router = useRouter();
   const params = useSearchParams();
   const query = params.toString();
@@ -138,13 +146,10 @@ function ReportWorkspace() {
 
   return (
     <>
-      <header className={styles.pageHead}>
-        <div className={styles.titleBlock}>
-          <h2 className={styles.title}>Hearing test report</h2>
-          <p className={styles.subtitle}>
-            Signed in as {user.name} · {ROLE_LABEL[user.role]}
-          </p>
-        </div>
+      <header className={`${styles.pageHead} ${styles.embeddedHead}`}>
+        <p className={styles.subtitle}>
+          Signed in as <strong>{user.name}</strong> · {ROLE_LABEL[user.role]}
+        </p>
         <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => void signOut()}>
           Sign out
         </button>

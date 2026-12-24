@@ -1087,3 +1087,38 @@ select.input {
     padding: 26px 20px;
   }
 }
+
+/* The staff report tool embedded in the public page /tools/hearing-report.
+   The page already has the site header, title and footer, so the full-screen
+   /admin screens are fitted into the content column instead. */
+.embedded {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.embedded .signIn {
+  min-height: 0;
+  background: transparent;
+}
+
+/* The page intro already names the clinic and the tool. */
+.embedded .signInBrand {
+  display: none;
+}
+
+.embedded .signInPanel {
+  padding: 8px 0 24px;
+}
+
+.embeddedHead {
+  align-items: center;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.embeddedHead .subtitle {
+  margin: 0;
+}

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, onSessionEnded, type PatientListItem, type SessionUser } from "@/lib/staffApi";
 import { blankReport } from "@/components/report/HearingReportTool";
 import { ReportViewer } from "@/components/report/ReportViewer";
-import { ageFromBirth, canSignOff, formatDay, ptaText, ROLE_LABEL } from "./format";
+import { ageFromBirth, canSignOff, formatDateTime, formatDay, ptaText, ROLE_LABEL } from "./format";
 import { PatientFormPage } from "./pages/PatientFormPage";
 import { PasswordPage } from "./pages/PasswordPage";
 import { MfaSetupPage } from "./pages/MfaSetupPage";
@@ -349,7 +349,7 @@ function SavedReport({ id, amend }: { id: string; amend: boolean }) {
   );
 
   if (!loaded.data || !data) return loaded.error ? <ErrorNotice error={loaded.error} /> : <Loading />;
-  const { report, patient } = loaded.data;
+  const { report, patient, version } = loaded.data;
 
   return (
     <>
@@ -359,6 +359,7 @@ function SavedReport({ id, amend }: { id: string; amend: boolean }) {
           <h3 className={styles.title}>{report.reportNo}</h3>
           <div className={styles.meta}>
             <StatusChip status={report.status} />
+            {report.currentVersion > 1 ? <span className={styles.chip}>Version {report.currentVersion}</span> : null}
             <span>
               {patient.name} · {patient.crNo} · tested {formatDay(report.testDate)}
             </span>
@@ -374,6 +375,11 @@ function SavedReport({ id, amend }: { id: string; amend: boolean }) {
           </button>
         ) : null}
       </header>
+      {report.currentVersion > 1 && version.reason && !amend ? (
+        <p className={styles.notice} role="status">
+          <strong>Corrected in version {version.version}</strong> on {formatDateTime(version.createdAt)}: {version.reason}
+        </p>
+      ) : null}
       {report.status === "draft" ? (
         <ReportEditor
           key={`${report.id}-${report.currentVersion}`}

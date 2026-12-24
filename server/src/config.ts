@@ -15,6 +15,7 @@ const schema = z.object({
   TRUST_PROXY: z.string().default("loopback"),
   SESSION_IDLE_HOURS: z.coerce.number().positive().default(12),
   SESSION_MAX_DAYS: z.coerce.number().positive().default(7),
+  MFA_ENCRYPTION_KEY: z.preprocess((value) => (value === "" ? undefined : value), z.string().regex(/^[a-f\d]{64}$/i).optional()),
 });
 
 export type Config = z.infer<typeof schema> & {
@@ -34,6 +35,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     }
     if (!parsed.ALLOWED_ORIGINS.trim()) {
       throw new Error("Set ALLOWED_ORIGINS to the site's address, e.g. https://awaaz-speech-hearing.netlify.app");
+    }
+    if (!parsed.MFA_ENCRYPTION_KEY) {
+      throw new Error("Set MFA_ENCRYPTION_KEY to 32 random bytes encoded as 64 hexadecimal characters.");
     }
   }
   const trust = parsed.TRUST_PROXY;

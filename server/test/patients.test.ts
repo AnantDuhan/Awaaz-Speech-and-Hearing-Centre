@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { patients } from "../src/db/schema";
 import { newPatient, reportData, setup } from "./helpers";
 
 let t: Awaited<ReturnType<typeof setup>>;
@@ -84,9 +86,11 @@ describe("patients", () => {
       .send(newPatient({ name: "Growing Child", consentBy: "guardian", guardianName: "Test Parent" }))
       .expect(201);
     const before = body.patient;
+    await t.db.update(patients).set({ noticeVersion: "2024-01-v1" }).where(eq(patients.id, before.id));
     const res = await frontdesk.patch(`/api/patients/${before.id}`).send({ consentBy: "self", address: "New Address" }).expect(200);
     expect(res.body.patient.address).toBe("New Address");
     expect(new Date(res.body.patient.consentAt).getTime()).toBeGreaterThan(new Date(before.consentAt).getTime());
+    expect(res.body.patient.noticeVersion).toBe("2024-01-v1");
   });
 
   it("returns 404 for unknown or malformed ids", async () => {

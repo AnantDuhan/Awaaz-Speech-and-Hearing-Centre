@@ -21,11 +21,23 @@ const PATHS = {
       <path d="M14 3v5h5M10 13h6M10 17h6" />
     </>
   ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="16" rx="2.5" />
+      <path d="M7.5 3v4M16.5 3v4M4 9.5h16" />
+    </>
+  ),
   staff: <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z" />,
   audit: (
     <>
       <circle cx="12" cy="12" r="8.5" />
       <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  privacy: (
+    <>
+      <path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z" />
+      <path d="M9 12h6M12 9v6" />
     </>
   ),
   settings: (

@@ -6,13 +6,20 @@ import { audit } from "../lib/audit";
 import { HttpError, isUniqueViolation, parse } from "../lib/http";
 import { branchInput, branchUpdate } from "../lib/validation";
 import { requireRole } from "../middleware/auth";
-import { idParam, requireBranch } from "./helpers";
+import { branchForUser, idParam, requireBranch } from "./helpers";
 
 export function branchesRouter({ db }: Ctx) {
   const router = Router();
 
-  router.get("/", async (_req, res) => {
-    res.json({ items: await db.select().from(branches).orderBy(asc(branches.createdAt)) });
+  router.get("/", async (req, res) => {
+    const branchId = branchForUser(req);
+    res.json({
+      items: await db
+        .select()
+        .from(branches)
+        .where(branchId ? eq(branches.id, branchId) : undefined)
+        .orderBy(asc(branches.createdAt)),
+    });
   });
 
   router.post("/", requireRole("admin"), async (req, res) => {

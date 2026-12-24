@@ -50,12 +50,14 @@ export function DashboardPage() {
           <p className={styles.subtitle}>{todayText || " "}</p>
         </div>
         <div className={styles.actions} style={{ alignItems: "flex-end" }}>
-          <div className={styles.field} style={{ minWidth: 200 }}>
-            <label htmlFor="branch" className={styles.label}>
-              Branch
-            </label>
-            <BranchSelect id="branch" value={branchId} onChange={setBranchId} branches={branches.data} allLabel="All branches" />
-          </div>
+          {user.role === "admin" ? (
+            <div className={styles.field} style={{ minWidth: 200 }}>
+              <label htmlFor="branch" className={styles.label}>
+                Branch
+              </label>
+              <BranchSelect id="branch" value={branchId} onChange={setBranchId} branches={branches.data} allLabel="All branches" />
+            </div>
+          ) : null}
           <Link href="/admin/patients/new" className={`${styles.btn} ${styles.btnSecondary}`}>
             Register patient
           </Link>

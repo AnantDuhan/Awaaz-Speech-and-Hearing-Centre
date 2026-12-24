@@ -159,6 +159,7 @@ function StaffRow({
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingMfaReset, setConfirmingMfaReset] = useState(false);
   const isMe = member.id === user.id;
 
   const act = async (action: () => Promise<unknown>) => {
@@ -210,23 +211,35 @@ function StaffRow({
         </td>
         <td>
           {editing ? (
-            <BranchSelect id={`branch-${member.id}`} value={branchId} onChange={setBranchId} branches={branches} allLabel="No branch" />
+            <BranchSelect
+              id={`branch-${member.id}`}
+              value={branchId}
+              onChange={setBranchId}
+              branches={branches}
+              allLabel={role === "admin" ? "No branch" : undefined}
+              required={role !== "admin"}
+            />
           ) : (
             member.branchName ?? "—"
           )}
         </td>
         <td className={styles.nowrap}>{member.lastLoginAt ? formatDateTime(member.lastLoginAt) : <span className={styles.muted}>Not yet</span>}</td>
         <td>
-          {!member.active ? (
-            <span className={`${styles.chip} ${styles.chipOff}`}>Deactivated</span>
-          ) : member.mustChangePassword ? (
-            <span className={`${styles.chip} ${styles.chipDraft}`}>Temporary password</span>
-          ) : (
-            <span className={styles.meta} style={{ color: "var(--ink)", fontWeight: 700 }}>
-              <span className={styles.dot} aria-hidden="true" />
-              Active
-            </span>
-          )}
+          <span className={styles.stack}>
+            {!member.active ? (
+              <span className={`${styles.chip} ${styles.chipOff}`}>Deactivated</span>
+            ) : member.mustChangePassword ? (
+              <span className={`${styles.chip} ${styles.chipDraft}`}>Temporary password</span>
+            ) : (
+              <span className={styles.meta} style={{ color: "var(--ink)", fontWeight: 700 }}>
+                <span className={styles.dot} aria-hidden="true" />
+                Active
+              </span>
+            )}
+            {member.role === "admin" || member.role === "audiologist" ? (
+              <span className={styles.small}>{member.mfaEnabled ? "MFA enabled" : "MFA setup required"}</span>
+            ) : null}
+          </span>
         </td>
         <td>
           <span className={styles.actions} style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
@@ -249,6 +262,16 @@ function StaffRow({
                     <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSmall}`} disabled={busy} onClick={reset}>
                       Reset password
                     </button>
+                    {member.mfaEnabled ? (
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSmall}`}
+                        disabled={busy}
+                        onClick={() => setConfirmingMfaReset(true)}
+                      >
+                        Reset MFA
+                      </button>
+                    ) : null}
                     <button type="button" className={`${styles.btn} ${styles.btnDanger} ${styles.btnSmall}`} disabled={busy} onClick={() => act(() => api.users.update(member.id, { active: false }))}>
                       Deactivate
                     </button>
@@ -297,6 +320,36 @@ function StaffRow({
                   className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSmall}`}
                   disabled={busy}
                   onClick={() => setConfirmingDelete(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      ) : null}
+      {confirmingMfaReset ? (
+        <tr>
+          <td colSpan={6} style={{ borderTop: 0, paddingTop: 0 }}>
+            <div className={`${styles.notice} ${styles.noticeWarn}`}>
+              <p>
+                <strong>Reset multi-factor authentication for {member.name}?</strong> Their current sessions will end;
+                they must set up an authenticator again at their next sign-in.
+              </p>
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnDangerSolid} ${styles.btnSmall}`}
+                  disabled={busy}
+                  onClick={() => act(() => api.users.resetMfa(member.id))}
+                >
+                  {busy ? "Resetting…" : "Reset MFA"}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSmall}`}
+                  disabled={busy}
+                  onClick={() => setConfirmingMfaReset(false)}
                 >
                   Cancel
                 </button>
@@ -369,8 +422,15 @@ function AddStaff({
             ))}
           </select>
         </Field>
-        <Field label="Branch" htmlFor="new-branch">
-          <BranchSelect id="new-branch" value={branchId} onChange={setBranchId} branches={branches} allLabel="No branch" />
+        <Field label="Branch" htmlFor="new-branch" required={role !== "admin"}>
+          <BranchSelect
+            id="new-branch"
+            value={branchId}
+            onChange={setBranchId}
+            branches={branches}
+            allLabel={role === "admin" ? "No branch" : undefined}
+            required={role !== "admin"}
+          />
         </Field>
       </div>
       <div className={styles.field}>

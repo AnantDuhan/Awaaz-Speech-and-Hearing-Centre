@@ -22,6 +22,9 @@ const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull(
 /** admin: everything. audiologist: patients and reports, can sign off. frontdesk: patients and drafts. */
 export const staffRole = pgEnum("staff_role", ["admin", "audiologist", "frontdesk"]);
 export const reportStatus = pgEnum("report_status", ["draft", "final"]);
+export const appointmentStatus = pgEnum("appointment_status", ["scheduled", "completed", "cancelled", "no_show"]);
+export const privacyRequestType = pgEnum("privacy_request_type", ["access", "correction", "erasure", "complaint"]);
+export const privacyRequestStatus = pgEnum("privacy_request_status", ["received", "in_progress", "completed", "declined"]);
 
 export const branches = pgTable("branches", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -42,6 +45,10 @@ export const users = pgTable("users", {
   branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
   active: boolean("active").notNull().default(true),
   mustChangePassword: boolean("must_change_password").notNull().default(true),
+  mfaSecretEncrypted: text("mfa_secret_encrypted"),
+  mfaEnabledAt: timestamp("mfa_enabled_at", { withTimezone: true }),
+  mfaLastCounter: integer("mfa_last_counter"),
+  mfaRecoveryHashes: jsonb("mfa_recovery_hashes").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -86,11 +93,60 @@ export const patients = pgTable(
     consentAt: timestamp("consent_at", { withTimezone: true }).notNull().defaultNow(),
     noticeVersion: text("notice_version").notNull(),
     notes: text("notes").notNull().default(""),
+    retentionHold: boolean("retention_hold").notNull().default(false),
+    retentionHoldReason: text("retention_hold_reason").notNull().default(""),
+    retentionHoldAt: timestamp("retention_hold_at", { withTimezone: true }),
+    retentionHoldBy: uuid("retention_hold_by").references(() => users.id, { onDelete: "set null" }),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index("patients_name_idx").on(t.name), index("patients_mobile_idx").on(t.mobile)],
+);
+
+export const appointments = pgTable(
+  "appointments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    patientId: uuid("patient_id")
+      .notNull()
+      .references(() => patients.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "restrict" }),
+    assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    durationMinutes: integer("duration_minutes").notNull().default(45),
+    status: appointmentStatus("status").notNull().default("scheduled"),
+    notes: text("notes").notNull().default(""),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("appointments_branch_starts_idx").on(t.branchId, t.startsAt), index("appointments_patient_idx").on(t.patientId)],
+);
+
+export const privacyRequests = pgTable(
+  "privacy_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    patientId: uuid("patient_id").references(() => patients.id, { onDelete: "set null" }),
+    type: privacyRequestType("type").notNull(),
+    status: privacyRequestStatus("status").notNull().default("received"),
+    requesterName: text("requester_name").notNull(),
+    requesterContact: text("requester_contact").notNull().default(""),
+    requesterRelation: text("requester_relation").notNull().default(""),
+    description: text("description").notNull().default(""),
+    resolutionNote: text("resolution_note").notNull().default(""),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("privacy_requests_status_idx").on(t.status, t.receivedAt), index("privacy_requests_patient_idx").on(t.patientId)],
 );
 
 export const reports = pgTable(

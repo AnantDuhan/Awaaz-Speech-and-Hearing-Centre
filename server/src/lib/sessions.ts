@@ -14,6 +14,8 @@ export type SessionUser = {
   role: StaffRole;
   branchId: string | null;
   mustChangePassword: boolean;
+  mfaEnabled: boolean;
+  mfaEnrollmentRequired: boolean;
 };
 
 const HOUR = 3_600_000;
@@ -79,6 +81,8 @@ export async function findSession(db: Db, config: Config, token: string) {
     role: row.user.role,
     branchId: row.user.branchId,
     mustChangePassword: row.user.mustChangePassword,
+    mfaEnabled: row.user.mfaEnabledAt !== null,
+    mfaEnrollmentRequired: (row.user.role === "admin" || row.user.role === "audiologist") && row.user.mfaEnabledAt === null,
   };
   return { id, user, refreshed };
 }

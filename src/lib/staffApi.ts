@@ -6,6 +6,9 @@ import type { ReportData } from "@/lib/renderReport";
 
 export type Role = "admin" | "audiologist" | "frontdesk";
 export type ReportStatus = "draft" | "final";
+export type AppointmentStatus = "scheduled" | "completed" | "cancelled" | "no_show";
+export type PrivacyRequestType = "access" | "correction" | "erasure" | "complaint";
+export type PrivacyRequestStatus = "received" | "in_progress" | "completed" | "declined";
 
 export type SessionUser = {
   id: string;
@@ -14,6 +17,8 @@ export type SessionUser = {
   role: Role;
   branchId: string | null;
   mustChangePassword: boolean;
+  mfaEnabled: boolean;
+  mfaEnrollmentRequired: boolean;
 };
 
 export type Branch = { id: string; code: string; name: string; address: string; active: boolean; createdAt: string };
@@ -136,6 +141,8 @@ export type StaffUser = {
   branchId: string | null;
   active: boolean;
   mustChangePassword: boolean;
+  mfaEnabled: boolean;
+  mfaEnrollmentRequired: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   branchName?: string | null;
@@ -165,6 +172,55 @@ export type StatsOverview = {
 };
 
 export type Page<T> = { items: T[]; page: number; pageSize: number; total: number };
+
+export type Appointment = {
+  id: string;
+  patientId: string;
+  patientName: string;
+  patientCrNo: string;
+  branchId: string;
+  branchName: string;
+  assignedTo: string | null;
+  assignedName: string | null;
+  startsAt: string;
+  durationMinutes: number;
+  status: AppointmentStatus;
+  notes: string;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PrivacyRequest = {
+  id: string;
+  patientId: string | null;
+  patientName: string | null;
+  patientCrNo: string | null;
+  type: PrivacyRequestType;
+  status: PrivacyRequestStatus;
+  requesterName: string;
+  requesterContact: string;
+  requesterRelation: string;
+  description: string;
+  resolutionNote: string;
+  receivedAt: string;
+  resolvedAt: string | null;
+  createdBy: string | null;
+  updatedBy: string | null;
+};
+
+export type RetentionItem = {
+  id: string;
+  crNo: string;
+  name: string;
+  homeBranchId: string | null;
+  branchName: string | null;
+  lastVisit: string;
+  retentionDueOn: string;
+  retentionHold: boolean;
+  retentionHoldReason: string;
+  retentionHoldAt: string | null;
+};
 
 export class ApiError extends Error {
   constructor(
@@ -226,12 +282,14 @@ const get = <T>(path: string, query?: Query) => request<T>("GET", `${path}${quer
 
 export const api = {
   auth: {
-    login: (email: string, password: string) =>
-      request<{ user: SessionUser }>("POST", "/auth/login", { email, password }),
+    login: (email: string, password: string, mfaCode?: string) =>
+      request<{ user: SessionUser }>("POST", "/auth/login", { email, password, mfaCode }),
     logout: () => request<void>("POST", "/auth/logout"),
     me: () => get<{ user: SessionUser }>("/auth/me"),
     changePassword: (currentPassword: string, newPassword: string) =>
       request<void>("POST", "/auth/password", { currentPassword, newPassword }),
+    mfaSetup: () => request<{ secret: string; setupUri: string }>("POST", "/auth/mfa/setup"),
+    mfaEnable: (code: string) => request<{ recoveryCodes: string[] }>("POST", "/auth/mfa/enable", { code }),
   },
   branches: {
     list: () => get<{ items: Branch[] }>("/branches"),
@@ -285,9 +343,60 @@ export const api = {
     remove: (id: string) => request<void>("DELETE", `/users/${id}`),
     resetPassword: (id: string, temporaryPassword: string) =>
       request<void>("POST", `/users/${id}/reset-password`, { temporaryPassword }),
+    resetMfa: (id: string) => request<void>("POST", `/users/${id}/reset-mfa`),
   },
   stats: {
     overview: (branchId?: string) => get<StatsOverview>("/stats/overview", { branchId }),
+  },
+  appointments: {
+    list: (query: {
+      q?: string;
+      branchId?: string;
+      patientId?: string;
+      status?: AppointmentStatus;
+      from?: string;
+      to?: string;
+      page?: number;
+      pageSize?: number;
+    }) => get<Page<Appointment>>("/appointments", query),
+    assignees: (branchId: string) => get<{ items: { id: string; name: string; role: Role }[] }>("/appointments/assignees", { branchId }),
+    create: (appointment: {
+      patientId: string;
+      branchId?: string;
+      assignedTo?: string | null;
+      startsAt: string;
+      durationMinutes: number;
+      notes: string;
+    }) => request<{ appointment: Appointment }>("POST", "/appointments", appointment),
+    update: (
+      id: string,
+      change: { startsAt?: string; assignedTo?: string | null; durationMinutes?: number; status?: AppointmentStatus; notes?: string },
+    ) => request<{ appointment: Appointment }>("PATCH", `/appointments/${id}`, change),
+  },
+  privacyRequests: {
+    list: (query: { q?: string; type?: PrivacyRequestType; status?: PrivacyRequestStatus; page?: number; pageSize?: number }) =>
+      get<Page<PrivacyRequest>>("/privacy-requests", query),
+    create: (body: {
+      patientId?: string | null;
+      type: PrivacyRequestType;
+      requesterName: string;
+      requesterContact: string;
+      requesterRelation: string;
+      description: string;
+    }) => request<{ request: PrivacyRequest }>("POST", "/privacy-requests", body),
+    update: (
+      id: string,
+      body: { status?: PrivacyRequestStatus; resolutionNote?: string; erasePatient?: boolean },
+    ) => request<{ request: PrivacyRequest }>("PATCH", `/privacy-requests/${id}`, body),
+  },
+  retention: {
+    due: (query: { page?: number; pageSize?: number }) => get<Page<RetentionItem>>("/retention/due", query),
+    hold: (id: string, held: boolean, reason: string) =>
+      request<{ patient: Pick<RetentionItem, "id" | "retentionHold" | "retentionHoldReason" | "retentionHoldAt"> }>(
+        "PATCH",
+        `/retention/${id}/hold`,
+        { held, reason },
+      ),
   },
   audit: {
     list: (query: {

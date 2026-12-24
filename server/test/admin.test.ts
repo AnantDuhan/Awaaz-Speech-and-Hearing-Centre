@@ -27,13 +27,13 @@ describe("staff accounts", () => {
   it("are created with a temporary password that must be changed", async () => {
     const res = await admin
       .post("/api/users")
-      .send({ name: "New Staff", email: "New.Staff@Awaaz.test", role: "frontdesk", temporaryPassword: "temporary-123" })
+      .send({ name: "New Staff", email: "New.Staff@Awaaz.test", role: "frontdesk", branchId: t.branches[0].id, temporaryPassword: "temporary-123" })
       .expect(201);
     expect(res.body.user).toMatchObject({ email: "new.staff@awaaz.test", mustChangePassword: true });
     expect(JSON.stringify(res.body)).not.toMatch(/argon2|passwordHash/);
     await admin
       .post("/api/users")
-      .send({ name: "Copy", email: "new.staff@awaaz.test", role: "frontdesk", temporaryPassword: "temporary-123" })
+      .send({ name: "Copy", email: "new.staff@awaaz.test", role: "frontdesk", branchId: t.branches[0].id, temporaryPassword: "temporary-123" })
       .expect(409);
 
     const agent = request.agent(t.app);
@@ -41,13 +41,23 @@ describe("staff accounts", () => {
     await agent.get("/api/reports").expect(403);
 
     const list = await admin.get("/api/users").expect(200);
-    expect(list.body.items.find((u: { email: string }) => u.email === "new.staff@awaaz.test").branchName).toBe(null);
+    expect(list.body.items.find((u: { email: string }) => u.email === "new.staff@awaaz.test").branchName).toBe("Kashipur (Main Branch)");
+    await admin
+      .post("/api/users")
+      .send({ name: "Unassigned", email: "unassigned@awaaz.test", role: "frontdesk", temporaryPassword: "temporary-123" })
+      .expect(400);
   });
 
   it("deletes an unused staff account and records who removed it", async () => {
     const { body } = await admin
       .post("/api/users")
-      .send({ name: "Unused Staff", email: "unused@awaaz.test", role: "frontdesk", temporaryPassword: "temporary-123" })
+      .send({
+        name: "Unused Staff",
+        email: "unused@awaaz.test",
+        role: "frontdesk",
+        branchId: t.branches[0].id,
+        temporaryPassword: "temporary-123",
+      })
       .expect(201);
 
     await admin.delete(`/api/users/${body.user.id}`).expect(204);
@@ -61,7 +71,13 @@ describe("staff accounts", () => {
   it("deletes staff accounts with activity, preserving audit attribution and ending sessions", async () => {
     await admin
       .post("/api/users")
-      .send({ name: "Used Staff", email: "used@awaaz.test", role: "frontdesk", temporaryPassword: "temporary-123" })
+      .send({
+        name: "Used Staff",
+        email: "used@awaaz.test",
+        role: "frontdesk",
+        branchId: t.branches[0].id,
+        temporaryPassword: "temporary-123",
+      })
       .expect(201);
     const staff = await t.signIn({ email: "used@awaaz.test", password: "temporary-123" });
     const { body } = await admin.get("/api/users").expect(200);
@@ -100,12 +116,49 @@ describe("branches", () => {
   it("are listed for all staff and managed by admins", async () => {
     const frontdesk = await t.as("frontdesk");
     const list = await frontdesk.get("/api/branches").expect(200);
-    expect(list.body.items.map((b: { code: string }) => b.code)).toEqual(["KSP", "JSP", "BZP", "RMN"]);
+    expect(list.body.items.map((b: { code: string }) => b.code)).toEqual(["KSP"]);
     await frontdesk.post("/api/branches").send({ code: "HLD", name: "Haldwani" }).expect(403);
     const created = await admin.post("/api/branches").send({ code: "HLD", name: "Haldwani" }).expect(201);
     await admin.post("/api/branches").send({ code: "HLD", name: "Again" }).expect(409);
     await admin.patch(`/api/branches/${created.body.branch.id}`).send({ active: false }).expect(200);
     await admin.post("/api/branches").send({ code: "toolongcode", name: "x" }).expect(400);
+  });
+
+  it("keeps patient and report data within the assigned branch", async () => {
+    const secondBranch = (await admin.post("/api/branches").send({ code: "MRT", name: "Meerut" }).expect(201)).body.branch;
+    const secondStaff = await admin
+      .post("/api/users")
+      .send({
+        name: "Jaspur Front Desk",
+        email: "jaspur@awaaz.test",
+        role: "frontdesk",
+        branchId: secondBranch.id,
+        temporaryPassword: "temporary-123",
+      })
+      .expect(201);
+    const jaspur = request.agent(t.app);
+    await jaspur.post("/api/auth/login").send({ email: secondStaff.body.user.email, password: "temporary-123" }).expect(200);
+    await jaspur
+      .post("/api/auth/password")
+      .send({ currentPassword: "temporary-123", newPassword: "new-temporary-123" })
+      .expect(204);
+    const kashipur = await t.as("frontdesk");
+    const patient = (await kashipur.post("/api/patients").send(newPatient({ name: "Kashipur Patient" })).expect(201)).body.patient;
+    const report = (
+      await kashipur
+        .post("/api/reports")
+        .send({ patientId: patient.id, testDate: todayInIndia(), data: reportData() })
+        .expect(201)
+    ).body.report;
+
+    expect((await jaspur.get("/api/branches").expect(200)).body.items.map((b: { id: string }) => b.id)).toEqual([secondBranch.id]);
+    expect((await jaspur.get("/api/patients").expect(200)).body.total).toBe(0);
+    await jaspur.get(`/api/patients/${patient.id}`).expect(404);
+    expect((await jaspur.get("/api/reports").expect(200)).body.total).toBe(0);
+    await jaspur.get(`/api/reports/${report.id}`).expect(404);
+    await jaspur.get("/api/patients").query({ branchId: t.branches[0].id }).expect(403);
+    await jaspur.get("/api/stats/overview").query({ branchId: t.branches[0].id }).expect(403);
+    expect((await jaspur.get("/api/stats/overview").expect(200)).body.patients).toBe(0);
   });
 });
 

@@ -27,6 +27,7 @@ export function useStaff() {
 /** Pages that work without a session, and pages shown without the sidebar. */
 const SIGN_IN = "/admin/sign-in";
 const PASSWORD = "/admin/password";
+const MFA = "/admin/mfa";
 
 type State = { status: "loading" } | { status: "out" } | { status: "in"; user: SessionUser } | { status: "error"; message: string };
 
@@ -59,6 +60,8 @@ export function StaffApp({ children }: { children: ReactNode }) {
     }
     if (state.status === "in") {
       if (state.user.mustChangePassword && pathname !== PASSWORD) router.replace(PASSWORD);
+      else if (state.user.mfaEnrollmentRequired && pathname !== MFA) router.replace(MFA);
+      else if (!state.user.mfaEnrollmentRequired && pathname === MFA) router.replace("/admin");
       else if (pathname === SIGN_IN) {
         const next = new URLSearchParams(window.location.search).get("next");
         router.replace(next && next.startsWith("/admin") ? next : "/admin");
@@ -100,11 +103,24 @@ export function StaffApp({ children }: { children: ReactNode }) {
       <div className={styles.loading}>Opening the sign-in page…</div>
     );
   }
+  if (state.user.role !== "admin" && !state.user.branchId) {
+    return (
+      <div className={styles.loading}>
+        <div className={styles.card} style={{ maxWidth: 460 }}>
+          <h1 className={styles.cardTitle}>Branch assignment required</h1>
+          <p className={styles.cardNote}>Ask an admin to assign your account to a branch before accessing patient records.</p>
+          <button type="button" className={styles.btn} onClick={signOut}>
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
+  }
   // Signed in but on the sign-in page: the effect above is moving them on.
   if (pathname === SIGN_IN) return <div className={styles.loading}>Signing in…</div>;
 
   const session: Session = { user: state.user, setUser, signOut };
-  const bare = pathname === PASSWORD || state.user.mustChangePassword;
+  const bare = pathname === PASSWORD || pathname === MFA || state.user.mustChangePassword || state.user.mfaEnrollmentRequired;
   return (
     <SessionContext.Provider value={session}>
       {bare ? children : <Shell pathname={pathname}>{children}</Shell>}
@@ -125,10 +141,12 @@ const NAV: NavItem[] = [
   { href: "/admin", label: "Dashboard", icon: "dashboard" },
   { href: "/admin/patients", label: "Patients", icon: "patients" },
   { href: "/admin/reports", label: "Reports", icon: "reports" },
+  { href: "/admin/appointments", label: "Appointments", icon: "calendar" },
 ];
 const ADMIN_NAV: NavItem[] = [
   { href: "/admin/staff", label: "Staff & roles", icon: "staff" },
   { href: "/admin/audit", label: "Audit log", icon: "audit" },
+  { href: "/admin/privacy", label: "Privacy & retention", icon: "privacy" },
   { href: "/admin/settings", label: "Settings", icon: "settings" },
 ];
 

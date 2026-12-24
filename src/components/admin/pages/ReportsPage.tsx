@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api, type ReportListItem, type ReportStatus } from "@/lib/staffApi";
 import { formatDay, ptaText } from "../format";
 import { Icon } from "../icons";
+import { useStaff } from "../StaffApp";
 import { BranchSelect, ErrorNotice, Loading, Pager, StatusChip, useBranches, useDebounced, useLoad } from "../ui";
 import styles from "../admin.module.css";
 
@@ -17,6 +18,7 @@ const STATUSES: { value: "" | ReportStatus; label: string }[] = [
 ];
 
 export function ReportsPage() {
+  const { user } = useStaff();
   const params = useSearchParams();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<"" | ReportStatus>(() => {
@@ -95,12 +97,14 @@ export function ReportsPage() {
           </div>
         </div>
         <div className={styles.filters}>
-          <div className={styles.field} style={{ flex: "0 1 220px" }}>
-            <label htmlFor="branch" className={styles.label}>
-              Branch
-            </label>
-            <BranchSelect id="branch" value={branchId} onChange={filter(setBranchId)} branches={branches.data} allLabel="All branches" />
-          </div>
+          {user.role === "admin" ? (
+            <div className={styles.field} style={{ flex: "0 1 220px" }}>
+              <label htmlFor="branch" className={styles.label}>
+                Branch
+              </label>
+              <BranchSelect id="branch" value={branchId} onChange={filter(setBranchId)} branches={branches.data} allLabel="All branches" />
+            </div>
+          ) : null}
           <div className={styles.field}>
             <label htmlFor="from" className={styles.label}>
               Tested from

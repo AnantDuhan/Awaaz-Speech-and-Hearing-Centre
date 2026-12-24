@@ -8,7 +8,15 @@ import { HttpError, isUniqueViolation, notFound, parse } from "../lib/http";
 import { baseReportNo, printedDegree, summarize } from "../lib/reports";
 import { amendReport, createReport, likePattern, listReports, updateDraft } from "../lib/validation";
 import { requireRole } from "../middleware/auth";
-import { idParam, page, requireBranch, requirePatient, requireReport } from "./helpers";
+import {
+  assertPatientBranch,
+  branchForUser,
+  idParam,
+  page,
+  requireBranch,
+  requirePatient,
+  requireReportForUser,
+} from "./helpers";
 
 const creator = aliasedTable(users, "creator");
 const finalizer = aliasedTable(users, "finalizer");
@@ -40,10 +48,16 @@ export function reportsRouter({ db }: Ctx) {
 
   router.get("/", async (req, res) => {
     const query = parse(listReports, req.query);
+    const branchId = branchForUser(req, query.branchId);
     const filters: SQL[] = [];
     if (query.q) filters.push(or(ilike(reports.reportNo, likePattern(query.q)), ilike(patients.name, likePattern(query.q)))!);
     if (query.patientId) filters.push(eq(reports.patientId, query.patientId));
-    if (query.branchId) filters.push(eq(reports.branchId, query.branchId));
+    if (req.user!.role === "admin") {
+      if (branchId) filters.push(eq(reports.branchId, branchId));
+    } else {
+      filters.push(eq(reports.branchId, branchId!));
+      filters.push(eq(patients.homeBranchId, branchId!));
+    }
     if (query.status) filters.push(eq(reports.status, query.status));
     if (query.from) filters.push(gte(reports.testDate, query.from));
     if (query.to) filters.push(lte(reports.testDate, query.to));
@@ -93,7 +107,8 @@ export function reportsRouter({ db }: Ctx) {
   router.post("/", async (req, res) => {
     const body = parse(createReport, req.body);
     const patient = await requirePatient(db, body.patientId);
-    const branchId = body.branchId ?? req.user!.branchId ?? patient.homeBranchId ?? null;
+    assertPatientBranch(req, patient);
+    const branchId = branchForUser(req, body.branchId ?? req.user!.branchId ?? patient.homeBranchId ?? null);
     if (branchId) await requireBranch(db, branchId);
 
     for (let attempt = 0; ; attempt++) {
@@ -132,6 +147,7 @@ export function reportsRouter({ db }: Ctx) {
 
   router.get("/:id", async (req, res) => {
     const id = idParam(req, "id", "Report");
+    await requireReportForUser(db, req, id);
     const [row] = await db
       .select({
         report: reports,
@@ -170,9 +186,12 @@ export function reportsRouter({ db }: Ctx) {
 
   router.patch("/:id", async (req, res) => {
     const body = parse(updateDraft, req.body);
-    const report = await requireReport(db, idParam(req, "id", "Report"));
+    const report = await requireReportForUser(db, req, idParam(req, "id", "Report"));
     if (report.status !== "draft") {
       throw new HttpError(409, "This report has been finalised. Use “Amend” to correct it, with a reason.");
+    }
+    if (body.branchId !== undefined && req.user!.role !== "admin" && body.branchId !== branchForUser(req)) {
+      throw new HttpError(403, "Only an admin can move a report to another branch.");
     }
     if (body.branchId) await requireBranch(db, body.branchId);
     await db.transaction(async (tx) => {
@@ -191,11 +210,11 @@ export function reportsRouter({ db }: Ctx) {
         details: { reportNo: report.reportNo, fields: Object.keys(body) },
       });
     });
-    res.json({ report: await requireReport(db, report.id) });
+    res.json({ report: await requireReportForUser(db, req, report.id) });
   });
 
   router.delete("/:id", async (req, res) => {
-    const report = await requireReport(db, idParam(req, "id", "Report"));
+    const report = await requireReportForUser(db, req, idParam(req, "id", "Report"));
     if (report.status !== "draft") throw new HttpError(409, "Only drafts can be deleted. A final report stays on record.");
     await db.transaction(async (tx) => {
       await tx.delete(reports).where(eq(reports.id, report.id));
@@ -206,7 +225,7 @@ export function reportsRouter({ db }: Ctx) {
 
   /** Signs the report off. From here on it can't change, only be amended. */
   router.post("/:id/finalize", requireRole("audiologist", "admin"), async (req, res) => {
-    const report = await requireReport(db, idParam(req, "id", "Report"));
+    const report = await requireReportForUser(db, req, idParam(req, "id", "Report"));
     if (report.status !== "draft") throw new HttpError(409, "This report is already final.");
     const [updated] = await db
       .update(reports)
@@ -221,7 +240,7 @@ export function reportsRouter({ db }: Ctx) {
   /** Corrects a final report: adds the next version with a reason; earlier versions stay readable. */
   router.post("/:id/amend", requireRole("audiologist", "admin"), async (req, res) => {
     const body = parse(amendReport, req.body);
-    const report = await requireReport(db, idParam(req, "id", "Report"));
+    const report = await requireReportForUser(db, req, idParam(req, "id", "Report"));
     if (report.status !== "final") throw new HttpError(409, "Drafts are edited directly; only final reports are amended.");
     const version = report.currentVersion + 1;
     try {
@@ -256,7 +275,7 @@ export function reportsRouter({ db }: Ctx) {
   });
 
   router.get("/:id/versions", async (req, res) => {
-    const report = await requireReport(db, idParam(req, "id", "Report"));
+    const report = await requireReportForUser(db, req, idParam(req, "id", "Report"));
     const rows = await db
       .select({
         version: reportVersions.version,
@@ -278,7 +297,7 @@ export function reportsRouter({ db }: Ctx) {
   });
 
   router.get("/:id/versions/:version", async (req, res) => {
-    const report = await requireReport(db, idParam(req, "id", "Report"));
+    const report = await requireReportForUser(db, req, idParam(req, "id", "Report"));
     const version = Number(req.params.version);
     if (!Number.isInteger(version) || version < 1) throw notFound("Version");
     const [row] = await db

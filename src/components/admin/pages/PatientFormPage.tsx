@@ -125,7 +125,14 @@ function PatientForm({ existing, thenReport }: { existing: Patient | null; thenR
                 <input id="address" maxLength={120} className={styles.input} value={form.address} onChange={(e) => set("address", e.target.value)} />
               </Field>
               <Field label="Home branch" htmlFor="branch">
-                <BranchSelect id="branch" value={form.homeBranchId ?? ""} onChange={(value) => set("homeBranchId", value)} branches={branches.data} allLabel="—" />
+                <BranchSelect
+                  id="branch"
+                  value={form.homeBranchId ?? ""}
+                  onChange={(value) => set("homeBranchId", value)}
+                  branches={branches.data}
+                  allLabel={user.role === "admin" ? "—" : undefined}
+                  required={user.role !== "admin"}
+                />
               </Field>
             </div>
           </fieldset>

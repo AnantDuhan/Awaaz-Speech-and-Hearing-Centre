@@ -24,6 +24,9 @@ export function usersRouter({ db }: Ctx) {
 
   router.post("/", async (req, res) => {
     const body = parse(createUser, req.body);
+    if (body.role !== "admin" && !body.branchId) {
+      throw new HttpError(400, "Assign front desk and audiologist accounts to a branch.");
+    }
     if (body.branchId) await requireBranch(db, body.branchId);
     try {
       const [created] = await db
@@ -48,6 +51,11 @@ export function usersRouter({ db }: Ctx) {
   router.patch("/:id", async (req, res) => {
     const body = parse(updateUser, req.body);
     const target = await requireUser(db, idParam(req, "id", "Staff member"));
+    const nextRole = body.role ?? target.role;
+    const nextBranchId = body.branchId === undefined ? target.branchId : body.branchId;
+    if (nextRole !== "admin" && !nextBranchId) {
+      throw new HttpError(400, "Assign front desk and audiologist accounts to a branch.");
+    }
     const losesAdmin = body.active === false || (body.role !== undefined && body.role !== "admin");
 
     if (target.id === req.user!.id && losesAdmin) {
@@ -108,6 +116,27 @@ export function usersRouter({ db }: Ctx) {
       .where(eq(users.id, target.id));
     await destroyUserSessions(db, target.id);
     await audit(db, req, { action: "user.reset_password", entity: "user", entityId: target.id });
+    res.status(204).end();
+  });
+
+  router.post("/:id/reset-mfa", async (req, res) => {
+    const target = await requireUser(db, idParam(req, "id", "Staff member"));
+    if (target.id === req.user!.id) throw new HttpError(400, "Ask another admin to reset your multi-factor authentication.");
+    if (target.role !== "admin" && target.role !== "audiologist") {
+      throw new HttpError(400, "Multi-factor authentication is not required for this role.");
+    }
+    await db
+      .update(users)
+      .set({
+        mfaSecretEncrypted: null,
+        mfaEnabledAt: null,
+        mfaLastCounter: null,
+        mfaRecoveryHashes: [],
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, target.id));
+    await destroyUserSessions(db, target.id);
+    await audit(db, req, { action: "user.mfa_reset", entity: "user", entityId: target.id });
     res.status(204).end();
   });
 

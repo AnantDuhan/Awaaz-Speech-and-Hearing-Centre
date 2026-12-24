@@ -38,11 +38,14 @@ export function loadSession(ctx: { db: Db; config: Config }): RequestHandler {
  * Requires a signed-in staff member. Someone with a temporary password can only
  * see who they are, change the password, or sign out.
  */
-export function requireAuth(options: { allowTemporaryPassword?: boolean } = {}): RequestHandler {
+export function requireAuth(options: { allowTemporaryPassword?: boolean; allowMfaEnrollment?: boolean } = {}): RequestHandler {
   return (req, _res, next) => {
     if (!req.user) throw new HttpError(401, "Please sign in.");
     if (req.user.mustChangePassword && !options.allowTemporaryPassword) {
       throw new HttpError(403, "Change your temporary password first.", "password_change_required");
+    }
+    if (req.user.mfaEnrollmentRequired && !options.allowMfaEnrollment) {
+      throw new HttpError(403, "Set up multi-factor authentication before continuing.", "mfa_setup_required");
     }
     next();
   };

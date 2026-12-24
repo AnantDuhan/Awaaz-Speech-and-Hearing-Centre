@@ -5,12 +5,14 @@ import { useState } from "react";
 import { api } from "@/lib/staffApi";
 import { formatDay, sexAndAge } from "../format";
 import { Icon } from "../icons";
+import { useStaff } from "../StaffApp";
 import { BranchSelect, ErrorNotice, Loading, Pager, useBranches, useDebounced, useLoad } from "../ui";
 import styles from "../admin.module.css";
 
 const PAGE_SIZE = 20;
 
 export function PatientsPage() {
+  const { user } = useStaff();
   const [q, setQ] = useState("");
   const [branchId, setBranchId] = useState("");
   const [page, setPage] = useState(1);
@@ -55,21 +57,23 @@ export function PatientsPage() {
             }}
           />
         </div>
-        <div className={styles.field} style={{ flex: "0 1 230px" }}>
-          <label htmlFor="branch" className={styles.label}>
-            Home branch
-          </label>
-          <BranchSelect
-            id="branch"
-            value={branchId}
-            onChange={(value) => {
-              setBranchId(value);
-              setPage(1);
-            }}
-            branches={branches.data}
-            allLabel="All branches"
-          />
-        </div>
+        {user.role === "admin" ? (
+          <div className={styles.field} style={{ flex: "0 1 230px" }}>
+            <label htmlFor="branch" className={styles.label}>
+              Home branch
+            </label>
+            <BranchSelect
+              id="branch"
+              value={branchId}
+              onChange={(value) => {
+                setBranchId(value);
+                setPage(1);
+              }}
+              branches={branches.data}
+              allLabel="All branches"
+            />
+          </div>
+        ) : null}
       </div>
 
       <p className={styles.small} style={{ display: "flex", alignItems: "center", gap: 8 }}>

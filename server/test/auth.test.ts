@@ -1,5 +1,9 @@
 import request from "supertest";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadConfig } from "../src/config";
+import { users } from "../src/db/schema";
+import { totpCode } from "../src/lib/mfa";
 import { newPatient, ORIGIN, setup } from "./helpers";
 
 let t: Awaited<ReturnType<typeof setup>>;
@@ -85,6 +89,84 @@ describe("sign-in", () => {
     }
     const res = await request(t.app).post("/api/auth/login").send({ email: user.email, password: user.password });
     expect(res.status).toBe(429);
+  });
+});
+
+describe("multi-factor authentication", () => {
+  it("ignores an empty optional MFA key in a copied environment file", () => {
+    expect(loadConfig({ NODE_ENV: "development", MFA_ENCRYPTION_KEY: "" }).MFA_ENCRYPTION_KEY).toBeUndefined();
+  });
+
+  it("blocks privileged staff data until an authenticator is enrolled", async () => {
+    const user = await t.addUser("audiologist");
+    const agent = request.agent(t.app);
+    const login = await agent.post("/api/auth/login").send({ email: user.email, password: user.password }).expect(200);
+    expect(login.body.user.mfaEnrollmentRequired).toBe(true);
+    const blocked = await agent.get("/api/patients").expect(403);
+    expect(blocked.body.error).toBe("mfa_setup_required");
+
+    const setup = await agent.post("/api/auth/mfa/setup").expect(200);
+    expect(setup.body.secret).toMatch(/^[A-Z2-7]+$/);
+    expect(setup.body.setupUri).toContain(encodeURIComponent(user.email));
+    const [stored] = await t.db.select({ encrypted: users.mfaSecretEncrypted }).from(users).where(eq(users.id, user.id));
+    expect(stored.encrypted).not.toContain(setup.body.secret);
+    await agent.post("/api/auth/mfa/enable").send({ code: totpCode(setup.body.secret) }).expect(200);
+    await agent.get("/api/patients").expect(200);
+  });
+
+  it("requires a second factor, prevents TOTP replay, and consumes recovery codes once", async () => {
+    const user = await t.addUser("admin");
+    const first = request.agent(t.app);
+    await first.post("/api/auth/login").send({ email: user.email, password: user.password }).expect(200);
+    const setup = await first.post("/api/auth/mfa/setup").expect(200);
+    const code = totpCode(setup.body.secret);
+    const enabled = await first.post("/api/auth/mfa/enable").send({ code }).expect(200);
+    expect(enabled.body.recoveryCodes).toHaveLength(10);
+    const [stored] = await t.db
+      .select({ hashes: users.mfaRecoveryHashes })
+      .from(users)
+      .where(eq(users.id, user.id));
+    expect(stored.hashes).toHaveLength(10);
+    expect(stored.hashes).not.toContain(enabled.body.recoveryCodes[0]);
+
+    await request(t.app).post("/api/auth/login").send({ email: user.email, password: user.password }).expect(401, {
+      error: "mfa_required",
+      message: "Enter your authenticator or recovery code.",
+    });
+    await request(t.app)
+      .post("/api/auth/login")
+      .send({ email: user.email, password: user.password, mfaCode: code })
+      .expect(401);
+
+    const recovery = enabled.body.recoveryCodes[0];
+    await request(t.app).post("/api/auth/login").send({ email: user.email, password: user.password, mfaCode: recovery }).expect(200);
+    const reused = await request(t.app)
+      .post("/api/auth/login")
+      .send({ email: user.email, password: user.password, mfaCode: recovery })
+      .expect(401);
+    expect(reused.body.message).toBe("The authenticator or recovery code is invalid.");
+  });
+
+  it("rate-limits repeated invalid enrollment codes", async () => {
+    const user = await t.addUser("audiologist");
+    const agent = request.agent(t.app);
+    await agent.post("/api/auth/login").send({ email: user.email, password: user.password }).expect(200);
+    await agent.post("/api/auth/mfa/setup").expect(200);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await agent.post("/api/auth/mfa/enable").send({ code: "not-a-code" }).expect(400);
+    }
+    const limited = await agent.post("/api/auth/mfa/enable").send({ code: "not-a-code" }).expect(429);
+    expect(limited.body.error).toBe("too_many_requests");
+  });
+
+  it("lets a different admin reset MFA and invalidates the affected user's session", async () => {
+    const admin = await t.as("admin");
+    const target = await t.addUser("audiologist");
+    const session = await t.signIn(target);
+    await admin.post(`/api/users/${target.id}/reset-mfa`).expect(204);
+    await session.get("/api/auth/me").expect(401);
+    const login = await request(t.app).post("/api/auth/login").send({ email: target.email, password: target.password }).expect(200);
+    expect(login.body.user.mfaEnrollmentRequired).toBe(true);
   });
 });
 

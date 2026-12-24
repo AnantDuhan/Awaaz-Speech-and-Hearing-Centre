@@ -144,6 +144,7 @@ export function BranchSelect({
   onChange,
   branches,
   allLabel,
+  required = false,
 }: {
   id: string;
   value: string;
@@ -151,10 +152,12 @@ export function BranchSelect({
   branches: Branch[] | undefined;
   /** Adds a first option meaning "any branch" or "none". */
   allLabel?: string;
+  required?: boolean;
 }) {
   return (
-    <select id={id} className={styles.input} value={value} onChange={(event) => onChange(event.target.value)}>
+    <select id={id} className={styles.input} value={value} onChange={(event) => onChange(event.target.value)} required={required}>
       {allLabel !== undefined ? <option value="">{allLabel}</option> : null}
+      {required && allLabel === undefined ? <option value="" disabled>Choose a branch</option> : null}
       {(branches ?? []).map((branch) => (
         <option key={branch.id} value={branch.id} disabled={!branch.active && branch.id !== value}>
           {branch.name}

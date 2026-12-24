@@ -2,13 +2,15 @@
 
 Base address: `/api` on the website (Netlify passes it to the API server). Everything is JSON. Every endpoint except `GET /health` and `POST /auth/login` needs a signed-in staff member, which the browser handles with the `aawaz_session` cookie. Send requests with `credentials: "include"` (or same-origin `fetch`, which does this by default).
 
+Admins can access all branches. Front desk and audiologists are restricted by the API to their assigned branch; a missing branch assignment blocks patient-data access. Admin branch filters do not constrain admins unless a branch is explicitly requested.
+
 **Errors** always look like `{ "error": "not_found", "message": "Patient not found." }`. `message` is written for staff and is safe to show. Validation errors (400) add `issues: [{ path, message }]`.
 
 | Status | Meaning |
 | --- | --- |
 | 400 | Something is missing or not valid (`issues` says what) |
 | 401 | Not signed in, or the session has ended |
-| 403 | Signed in, but this role can't do it. `error: "password_change_required"` means the temporary password must be changed first |
+| 403 | Signed in, but this role can't do it. `error: "password_change_required"` means the temporary password must be changed first; `mfa_setup_required` means an admin or audiologist must enroll an authenticator |
 | 404 | No such record |
 | 409 | Conflicts with what's already there: a duplicate C.R. No. or report number, or a change to a final report |
 | 415 | The body wasn't sent as JSON |
@@ -20,22 +22,27 @@ Lists take `page` (from 1) and `pageSize`, and return `{ items, page, pageSize, 
 
 | | Who | |
 | --- | --- | --- |
-| `POST /auth/login` | anyone | `{ email, password }` → `{ user }` and the session cookie. Limited to 10 tries per 15 minutes. |
+| `POST /auth/login` | anyone | `{ email, password, mfaCode? }` → `{ user }` and the session cookie. Admins and audiologists must supply a TOTP or unused recovery code once enrolled. Limited to 10 tries per 15 minutes. |
 | `POST /auth/logout` | anyone | Ends the session. 204. |
-| `GET /auth/me` | staff | `{ user: { id, name, email, role, branchId, mustChangePassword } }`. Works with a temporary password. |
+| `GET /auth/me` | staff | `{ user }`, including `branchId`, `mustChangePassword`, `mfaEnabled` and `mfaEnrollmentRequired`. Works while changing a temporary password or setting up MFA. |
 | `POST /auth/password` | staff | `{ currentPassword, newPassword }` (10+ characters). Signs out other devices. 204. |
+| `POST /auth/mfa/setup` | admin, audiologist | Creates or returns the pending authenticator secret and `otpauth://` setup URI. Requires `MFA_ENCRYPTION_KEY`. |
+| `POST /auth/mfa/enable` | admin, audiologist | `{ code }` verifies the first TOTP and returns 10 one-time recovery codes. Save them securely; they are never shown again. |
 
 ## Staff accounts (admin)
 
 | | |
 | --- | --- |
-| `GET /users` | Everyone, with `branchName` and `lastLoginAt`. |
+| `GET /users` | Admin, with `branchName` and `lastLoginAt`. |
 | `POST /users` | `{ name, email, role, branchId?, temporaryPassword }`. Role is `admin`, `audiologist` or `frontdesk`. 201. |
 | `PATCH /users/:id` | Any of `{ name, role, branchId, active }`. Deactivating someone, or changing their role, signs them out. There must always be one active admin, and admins can't deactivate themselves. |
 | `DELETE /users/:id` | Permanently removes an account and signs them out. Historical audit entries retain the staff ID and name. Admins can't delete themselves or the last active admin. 204. |
 | `POST /users/:id/reset-password` | `{ temporaryPassword }`. They must change it at next sign-in. 204. |
+| `POST /users/:id/reset-mfa` | Another admin resets an admin's or audiologist's MFA and signs them out. The affected person must enroll again. |
 
 Deleting an account requires confirmation in the staff screen. Deactivation remains available when the account should be retained for reactivation.
+
+Admin and audiologist accounts require TOTP MFA. The encrypted authenticator secret needs a stable 32-byte `MFA_ENCRYPTION_KEY` (64 hex characters); production startup fails without it. Generate with `openssl rand -hex 32`, protect it separately from the database, and do not rotate it without a planned re-encryption/reset procedure.
 
 ## Branches
 
@@ -52,8 +59,8 @@ Deleting an account requires confirmation in the staff screen. Deactivation rema
 | `GET /patients?q=&branchId=` | staff | Search by name, C.R. No. or 3+ digits of the mobile. Newest visit first. Each item has `reportCount`, `lastTestDate`, `branchName`, and the mobile **masked** (`98••••••10`). |
 | `POST /patients` | staff | Register a patient (fields below). The server assigns a unique C.R. No. (`CR-000001`, increasing globally). 201. |
 | `GET /patients/:id` | staff | `{ patient, reports }`: the full record and a summary of every report (number, status, date, PTA and degree per ear). Logged as `patient.view`. |
-| `PATCH /patients/:id` | staff | Any patient fields. Changing `consentBy` re-dates the consent. |
-| `DELETE /patients/:id` | admin | `{ reason }`. Erases the patient and all their reports (e.g. consent withdrawn). The audit log keeps only that it happened, by whom, and why, so don't put the patient's name in the reason. 204. |
+| `PATCH /patients/:id` | staff | Any patient fields. Changing `consentBy` re-dates consent; the existing `noticeVersion` stays unchanged unless a new registration is created. |
+| `DELETE /patients/:id` | admin | `{ reason }`. Erases the patient and all their reports (e.g. consent withdrawn), unless an active legal hold blocks deletion. The audit log keeps only that it happened, by whom, and why, so don't put the patient's name in the reason. 204. |
 | `GET /patients/:id/export` | admin | Downloads everything held about the patient as JSON (`patient-<id>.json`): details, every report version, and who opened the record when. For a data access request. |
 
 Patient fields:
@@ -75,7 +82,7 @@ The C.R. No. is assigned automatically and cannot be supplied or changed by clie
 }
 ```
 
-The server adds `consentAt` (now) and `noticeVersion` (the privacy notice they saw).
+The server adds `consentAt` (now) and `noticeVersion` (the privacy notice shown at registration). Existing patients keep their recorded notice version; changing who consented re-dates consent but does not imply that a newer notice was acknowledged.
 
 ## Reports
 
@@ -115,6 +122,29 @@ The server adds `consentAt` (now) and `noticeVersion` (the privacy notice they s
 - `degree` must be one of the clinic's bands: Normal Hearing Level, Minimal / Mild / Moderate / Moderately Severe / Severe / Profound Hearing Loss.
 - The server works out PTA (500, 1000, 2000 Hz) and the degree with the report tool's own code. Never send them yourself. PTA is `null` when one of those frequencies is missing or has no response.
 
+## Appointments
+
+| | Who | |
+| --- | --- | --- |
+| `GET /appointments?q=&branchId=&patientId=&status=&from=&to=` | staff | Paged appointments, with patient name/C.R. No., branch, assigned staff, time, duration, status and notes. Dates are interpreted in India time. Non-admins only see their branch. |
+| `GET /appointments/assignees?branchId=` | staff | Active staff assigned to that branch; non-admins cannot request another branch. |
+| `POST /appointments` | staff | `{ patientId, branchId?, assignedTo?, startsAt, durationMinutes?, notes? }`. The branch must be open and match the patient's home branch. `startsAt` is an ISO timestamp with a time zone. 201. |
+| `PATCH /appointments/:id` | staff | Any of `{ startsAt, assignedTo, durationMinutes, status, notes }`. Status is `scheduled`, `completed`, `cancelled` or `no_show`. Marking completed records the completion time. |
+
+There is no public booking flow or automated reminder service. A completed appointment contributes its scheduled visit date to retention calculations.
+
+## Privacy requests and retention (admin)
+
+| | |
+| --- | --- |
+| `GET /privacy-requests?q=&type=&status=` | Paged admin queue; requester and linked patient details are private to admins. |
+| `POST /privacy-requests` | `{ patientId?, type, requesterName, requesterContact?, requesterRelation?, description? }`. Types: `access`, `correction`, `erasure`, `complaint`. 201. |
+| `PATCH /privacy-requests/:id` | `{ status?, resolutionNote?, erasePatient? }`. Completing or declining requires a resolution note. Completing a linked erasure request also requires `erasePatient: true`, which permanently deletes the patient and reports; an active legal hold blocks it. The request record remains with `patientId: null`. |
+| `GET /retention/due` | Paged patients due for review ten years after their latest report test date or completed appointment; registration date is used if there is no visit. Includes hold state. It flags records only and never erases automatically. |
+| `PATCH /retention/:patientId/hold` | `{ held, reason }` places or releases a legal hold. Requires a reason for either action; hold changes are audited. A hold blocks all patient erasure endpoints. |
+
+Use the admin Privacy & retention page for the review queue. Check legal obligations and identity before acting on a request; the queue is not a legal determination.
+
 ## Dashboard
 
 `GET /stats/overview?branchId=` (staff):
@@ -134,7 +164,7 @@ The server adds `consentAt` (now) and `noticeVersion` (the privacy notice they s
 
 `GET /audit?userId=&entity=&entityId=&action=&from=&to=` lists entries newest first (`pageSize` up to 200): `{ id, at, action, entity, entityId, ip, details, userId, userName }`. The staff ID and name are snapshots, so they remain available after an account is deleted.
 
-Actions: `auth.login`, `auth.login_failed`, `auth.logout`, `auth.password_change`, `user.create`, `user.update`, `user.delete`, `user.reset_password`, `branch.create`, `branch.update`, `patient.create`, `patient.view`, `patient.update`, `patient.erase`, `patient.export`, `report.create`, `report.view`, `report.update`, `report.delete_draft`, `report.finalize`, `report.amend`.
+Actions include `auth.login`, `auth.login_failed`, `auth.logout`, `auth.password_change`, `auth.mfa_enabled`, `auth.mfa_reset`, `user.create`, `user.update`, `user.delete`, `user.reset_password`, `user.mfa_reset`, `branch.create`, `branch.update`, `patient.create`, `patient.view`, `patient.update`, `patient.erase`, `patient.export`, `report.create`, `report.view`, `report.update`, `report.delete_draft`, `report.finalize`, `report.amend`, `appointment.create`, `appointment.update`, `privacy_request.create`, `privacy_request.update`, `retention.hold_add`, `retention.hold_release`.
 
 ## Health
 
@@ -144,4 +174,3 @@ Actions: `auth.login`, `auth.login_failed`, `auth.logout`, `auth.password_change
 
 - Patients checking a report online by its number (`GET /verify/:reportNo` plus the last 4 digits of the mobile).
 - Clinic settings (letterhead, audiologist details) stored on the server rather than in the site's code.
-- Appointments.

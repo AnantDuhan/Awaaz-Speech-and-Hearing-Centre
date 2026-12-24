@@ -6,6 +6,7 @@ import { branches, patients, reports, reportVersions } from "../db/schema";
 import { parse } from "../lib/http";
 import { todayInIndia } from "../lib/reports";
 import { DEGREE_BANDS } from "../shared/audiometry";
+import { branchForUser } from "./helpers";
 
 const query = z.object({ branchId: z.uuid().optional() });
 
@@ -20,7 +21,8 @@ export function statsRouter({ db }: Ctx) {
   const router = Router();
 
   router.get("/overview", async (req, res) => {
-    const { branchId } = parse(query, req.query);
+    const { branchId: requestedBranchId } = parse(query, req.query);
+    const branchId = branchForUser(req, requestedBranchId);
     const today = todayInIndia();
     const thisMonth = monthStart(today);
     const lastMonth = monthStart(today, -1);

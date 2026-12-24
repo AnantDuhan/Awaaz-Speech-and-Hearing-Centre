@@ -120,12 +120,79 @@ export const listPatients = z.object({
 
 export const deletePatient = z.object({ reason: text(300).min(5, "Say why the patient's data is being erased.") });
 
+/* ---------------- appointments, privacy requests and retention ---------------- */
+
+const appointmentTime = z.iso.datetime({ offset: true });
+export const createAppointment = z.object({
+  patientId: z.uuid(),
+  branchId: z.uuid().optional(),
+  assignedTo: z.uuid().nullable().optional(),
+  startsAt: appointmentTime,
+  durationMinutes: z.number().int().min(15).max(240).default(45),
+  notes: text(1000).default(""),
+});
+export const updateAppointment = z
+  .object({
+    startsAt: appointmentTime.optional(),
+    assignedTo: z.uuid().nullable().optional(),
+    durationMinutes: z.number().int().min(15).max(240).optional(),
+    status: z.enum(["scheduled", "completed", "cancelled", "no_show"]).optional(),
+    notes: text(1000).optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, { message: "Nothing to change." });
+export const listAppointments = z.object({
+  q: text(80).optional(),
+  branchId: z.uuid().optional(),
+  patientId: z.uuid().optional(),
+  status: z.enum(["scheduled", "completed", "cancelled", "no_show"]).optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+export const listAssignees = z.object({ branchId: z.uuid() });
+export const createPrivacyRequest = z.object({
+  patientId: z.uuid().nullable().optional(),
+  type: z.enum(["access", "correction", "erasure", "complaint"]),
+  requesterName: text(80).min(1),
+  requesterContact: text(120).default(""),
+  requesterRelation: text(80).default(""),
+  description: text(2000).default(""),
+});
+export const listPrivacyRequests = z.object({
+  q: text(80).optional(),
+  type: z.enum(["access", "correction", "erasure", "complaint"]).optional(),
+  status: z.enum(["received", "in_progress", "completed", "declined"]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+export const updatePrivacyRequest = z
+  .object({
+    status: z.enum(["received", "in_progress", "completed", "declined"]).optional(),
+    resolutionNote: text(1000).optional(),
+    erasePatient: z.boolean().optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, { message: "Nothing to change." });
+export const retentionReview = z.object({
+  held: z.boolean(),
+  reason: text(300).min(5, "Give a reason for placing or releasing the legal hold."),
+});
+export const listRetention = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
 /* ---------------- staff, branches, sign-in ---------------- */
 
 const password = z.string().min(10, "Passwords need at least 10 characters.").max(200);
 const role = z.enum(["admin", "audiologist", "frontdesk"]);
 
-export const login = z.object({ email: z.string().trim().max(200), password: z.string().max(200) });
+export const login = z.object({
+  email: z.string().trim().max(200),
+  password: z.string().max(200),
+  mfaCode: z.string().trim().max(32).optional(),
+});
+export const mfaCode = z.object({ code: z.string().trim().max(32) });
 export const changePassword = z.object({ currentPassword: z.string().max(200), newPassword: password });
 
 export const createUser = z.object({

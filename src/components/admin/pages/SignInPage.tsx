@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { LOGO_IMAGE } from "@/components/Logo";
-import { api } from "@/lib/staffApi";
+import { ApiError, api } from "@/lib/staffApi";
 import { useSignIn } from "../StaffApp";
 import { ErrorNotice } from "../ui";
 import styles from "../admin.module.css";
@@ -11,6 +11,8 @@ export function SignInPage() {
   const setUser = useSignIn();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
@@ -19,10 +21,15 @@ export function SignInPage() {
     setBusy(true);
     setError(null);
     try {
-      const { user } = await api.auth.login(email, password);
+      const { user } = await api.auth.login(email, password, mfaRequired ? mfaCode : undefined);
       setUser(user);
     } catch (problem) {
-      setError(problem);
+      if (problem instanceof ApiError && problem.code === "mfa_required") {
+        setMfaRequired(true);
+        setError(null);
+      } else {
+        setError(problem);
+      }
       setBusy(false);
     }
   };
@@ -93,6 +100,25 @@ export function SignInPage() {
               onChange={(event) => setPassword(event.target.value)}
             />
           </div>
+          {mfaRequired ? (
+            <div className={styles.field}>
+              <label htmlFor="mfa-code" className={styles.label}>
+                Authenticator or recovery code
+              </label>
+              <input
+                id="mfa-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+                maxLength={32}
+                className={styles.input}
+                value={mfaCode}
+                onChange={(event) => setMfaCode(event.target.value)}
+              />
+              <span className={styles.hint}>Use a six-digit app code or one unused recovery code.</span>
+            </div>
+          ) : null}
           <button type="submit" className={styles.btn} disabled={busy} style={{ minHeight: 52, fontSize: 17 }}>
             {busy ? "Signing in…" : "Sign in"}
           </button>

@@ -8,6 +8,7 @@ import { loadConfig } from "../src/config";
 import { connect } from "../src/db/client";
 import { branches, users, type StaffRole } from "../src/db/schema";
 import { seedBranches } from "../src/db/seed";
+import { totpCode } from "../src/lib/mfa";
 import { hashPassword } from "../src/lib/passwords";
 import type { ReportPayload } from "../src/lib/validation";
 
@@ -40,7 +41,12 @@ async function freshDatabase() {
 /** A fresh database with the branches, and helpers to add staff and sign in. */
 export async function setup() {
   const fresh = await freshDatabase();
-  const config = loadConfig({ NODE_ENV: "test", DATABASE_URL: fresh.url, ALLOWED_ORIGINS: ORIGIN });
+  const config = loadConfig({
+    NODE_ENV: "test",
+    DATABASE_URL: fresh.url,
+    ALLOWED_ORIGINS: ORIGIN,
+    MFA_ENCRYPTION_KEY: "a".repeat(64),
+  });
   const database = await connect(config.DATABASE_URL, migrations);
   await database.migrate();
   await seedBranches(database.db);
@@ -48,6 +54,7 @@ export async function setup() {
   const app = createApp({ db: database.db, config });
 
   let count = 0;
+  const mfaStates = new Map<string, { secret: string; recoveryCodes: string[] }>();
   async function addUser(role: StaffRole, options: { mustChangePassword?: boolean; password?: string } = {}) {
     count++;
     const password = options.password ?? `test-password-${count}`;
@@ -67,7 +74,31 @@ export async function setup() {
 
   async function signIn(user: { email: string; password: string }) {
     const agent = request.agent(app);
-    await agent.post("/api/auth/login").send({ email: user.email, password: user.password }).expect(200);
+    let login = await agent.post("/api/auth/login").send({ email: user.email, password: user.password });
+    if (login.status === 401 && login.body.error === "mfa_required") {
+      const state = mfaStates.get(user.email);
+      if (!state?.recoveryCodes.length) throw new Error(`No unused MFA recovery code is available for ${user.email}.`);
+      login = await agent
+        .post("/api/auth/login")
+        .send({ email: user.email, password: user.password, mfaCode: state.recoveryCodes.shift() });
+    }
+    if (login.status !== 200) throw new Error(`Test sign-in failed: ${login.body.message ?? login.status}`);
+    if (login.body.user.mfaEnrollmentRequired) {
+      if (login.body.user.mustChangePassword) {
+        const newPassword = `test-login-${randomUUID()}`;
+        await agent
+          .post("/api/auth/password")
+          .send({ currentPassword: user.password, newPassword })
+          .expect(204);
+        user.password = newPassword;
+      }
+      const setup = await agent.post("/api/auth/mfa/setup").expect(200);
+      const enabled = await agent
+        .post("/api/auth/mfa/enable")
+        .send({ code: totpCode(setup.body.secret) })
+        .expect(200);
+      mfaStates.set(user.email, { secret: setup.body.secret, recoveryCodes: enabled.body.recoveryCodes });
+    }
     return agent;
   }
 

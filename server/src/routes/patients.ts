@@ -7,7 +7,7 @@ import { audit } from "../lib/audit";
 import { HttpError, isUniqueViolation, parse } from "../lib/http";
 import { createPatient, deletePatient, likePattern, listPatients, updatePatient } from "../lib/validation";
 import { requireRole } from "../middleware/auth";
-import { idParam, page, requireBranch, requirePatient } from "./helpers";
+import { assertPatientBranch, branchForUser, idParam, page, requireBranch, requirePatient } from "./helpers";
 
 /** "9876543210" → "98••••••10": enough to recognise a number in a list, not to call it. */
 export const maskMobile = (mobile: string) => {
@@ -23,6 +23,7 @@ export function patientsRouter({ db }: Ctx) {
 
   router.get("/", async (req, res) => {
     const query = parse(listPatients, req.query);
+    const branchId = branchForUser(req, query.branchId);
     const filters: SQL[] = [];
     if (query.q) {
       const pattern = likePattern(query.q);
@@ -35,8 +36,9 @@ export function patientsRouter({ db }: Ctx) {
         )!,
       );
     }
-    if (query.branchId) filters.push(eq(patients.homeBranchId, query.branchId));
+    if (branchId) filters.push(eq(patients.homeBranchId, branchId));
     const where = filters.length ? and(...filters) : undefined;
+    const visitWhere = req.user!.role === "admin" ? undefined : eq(reports.branchId, branchId!);
 
     const visits = db
       .select({
@@ -45,6 +47,7 @@ export function patientsRouter({ db }: Ctx) {
         lastTestDate: max(reports.testDate).as("last_test_date"),
       })
       .from(reports)
+      .where(visitWhere)
       .groupBy(reports.patientId)
       .as("visits");
 
@@ -87,7 +90,7 @@ export function patientsRouter({ db }: Ctx) {
 
   router.post("/", async (req, res) => {
     const body = parse(createPatient, req.body);
-    const homeBranchId = body.homeBranchId ?? req.user!.branchId ?? null;
+    const homeBranchId = branchForUser(req, body.homeBranchId ?? req.user!.branchId ?? null);
     if (homeBranchId) await requireBranch(db, homeBranchId);
     try {
       const [created] = await db
@@ -111,6 +114,8 @@ export function patientsRouter({ db }: Ctx) {
 
   router.get("/:id", async (req, res) => {
     const patient = await requirePatient(db, idParam(req, "id", "Patient"));
+    assertPatientBranch(req, patient);
+    const reportScope = req.user!.role === "admin" ? undefined : eq(reports.branchId, branchForUser(req)!);
     const history = await db
       .select({
         id: reports.id,
@@ -131,7 +136,7 @@ export function patientsRouter({ db }: Ctx) {
         reportVersions,
         and(eq(reportVersions.reportId, reports.id), eq(reportVersions.version, reports.currentVersion)),
       )
-      .where(eq(reports.patientId, patient.id))
+      .where(reportScope ? and(eq(reports.patientId, patient.id), reportScope) : eq(reports.patientId, patient.id))
       .orderBy(desc(reports.testDate), desc(reports.createdAt));
     await audit(db, req, { action: "patient.view", entity: "patient", entityId: patient.id });
     res.json({ patient, reports: history });
@@ -140,15 +145,19 @@ export function patientsRouter({ db }: Ctx) {
   router.patch("/:id", async (req, res) => {
     const body = parse(updatePatient, req.body);
     const patient = await requirePatient(db, idParam(req, "id", "Patient"));
+    assertPatientBranch(req, patient);
     const consentBy = body.consentBy ?? patient.consentBy;
     const guardianName = body.guardianName ?? patient.guardianName;
     if (consentBy === "guardian" && !guardianName) {
       throw new HttpError(400, "Add the parent or guardian's name when they give consent.");
     }
+    if (body.homeBranchId !== undefined && req.user!.role !== "admin" && body.homeBranchId !== branchForUser(req)) {
+      throw new HttpError(403, "Only an admin can move a patient to another branch.");
+    }
     if (body.homeBranchId) await requireBranch(db, body.homeBranchId);
-    // New consent (e.g. a child turning 18 and agreeing for themselves) is dated and versioned.
+    // A change in who consented is re-dated, but existing patients keep the notice version they saw.
     const consent =
-      body.consentBy && body.consentBy !== patient.consentBy ? { consentAt: new Date(), noticeVersion: NOTICE_VERSION } : {};
+      body.consentBy && body.consentBy !== patient.consentBy ? { consentAt: new Date() } : {};
     try {
       const [updated] = await db
         .update(patients)
@@ -175,12 +184,17 @@ export function patientsRouter({ db }: Ctx) {
   router.delete("/:id", requireRole("admin"), async (req, res) => {
     const body = parse(deletePatient, req.body ?? {});
     const patient = await requirePatient(db, idParam(req, "id", "Patient"));
+    if (patient.retentionHold) throw new HttpError(409, "This patient has an active legal hold. Release it before erasure.");
     await db.transaction(async (tx) => {
       const [{ reportCount }] = await tx
         .select({ reportCount: count() })
         .from(reports)
         .where(eq(reports.patientId, patient.id));
-      await tx.delete(patients).where(eq(patients.id, patient.id));
+      const [deleted] = await tx
+        .delete(patients)
+        .where(and(eq(patients.id, patient.id), eq(patients.retentionHold, false)))
+        .returning({ id: patients.id });
+      if (!deleted) throw new HttpError(409, "This patient has an active legal hold. Release it before erasure.");
       await audit(tx, req, {
         action: "patient.erase",
         entity: "patient",

@@ -58,6 +58,10 @@ export function createApp(ctx: Ctx) {
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "not_found", message: "There's no such API address." });
   });
+
+  app.get("/api/live", (_req, res) => {
+    res.json({ ok: true });
+  });
   app.use(errorHandler);
   return app;
 }

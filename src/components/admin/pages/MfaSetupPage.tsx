@@ -8,7 +8,7 @@ import { ErrorNotice, Field } from "../ui";
 import styles from "../admin.module.css";
 
 export function MfaSetupPage() {
-  const { user, setUser } = useStaff();
+  const { user, setUser, signOut } = useStaff();
   const verificationRequired = user.mfaVerificationRequired;
   const [setup, setSetup] = useState<{ secret: string; setupUri: string } | null>(null);
   const [code, setCode] = useState("");
@@ -47,6 +47,7 @@ export function MfaSetupPage() {
       }
     } catch (problem) {
       setError(problem);
+      if (verificationRequired) setCode("");
     } finally {
       setBusy(false);
     }
@@ -103,7 +104,7 @@ export function MfaSetupPage() {
               <Field
                 label="Authenticator or recovery code"
                 htmlFor="mfa-code"
-                hint="Enter a six-digit code from your authenticator app, or one unused recovery code."
+                hint="Use a fresh code for this account. A code already accepted cannot be reused; check that your device time is automatic."
               >
                 <input
                   id="mfa-code"
@@ -114,7 +115,7 @@ export function MfaSetupPage() {
                   maxLength={32}
                   className={styles.input}
                   value={code}
-                  onChange={(event) => setCode(event.target.value.trim())}
+                  onChange={(event) => setCode(event.target.value.replace(/\s/g, ""))}
                 />
               </Field>
               <button type="submit" className={styles.btn} disabled={busy || !code.trim()}>
@@ -165,6 +166,11 @@ export function MfaSetupPage() {
           ) : (
             <p className={styles.cardNote}>Preparing your setup key…</p>
           )}
+          {!recoveryCodes ? (
+            <button type="button" className={styles.linkButton} disabled={busy} onClick={() => void signOut()}>
+              Sign out and return to staff sign-in
+            </button>
+          ) : null}
         </div>
       </section>
     </main>

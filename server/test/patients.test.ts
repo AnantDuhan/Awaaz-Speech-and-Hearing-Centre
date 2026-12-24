@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { patients } from "../src/db/schema";
+import { nextPatientCrNo } from "../src/lib/patientCrNo";
 import { newPatient, reportData, setup } from "./helpers";
 
 let t: Awaited<ReturnType<typeof setup>>;
@@ -21,8 +22,8 @@ describe("patients", () => {
       frontdesk.post("/api/patients").send(newPatient({ name: "Concurrent Patient" })).expect(201),
     ]);
     expect(res.body.patient).toMatchObject({ name: "Test Patient", consentBy: "self", noticeVersion: "2026-12-v2" });
-    expect(res.body.patient.crNo).toMatch(/^CR-\d{6,}$/);
-    expect(concurrent.body.patient.crNo).toMatch(/^CR-\d{6,}$/);
+    expect(res.body.patient.crNo).toMatch(/^CR-\d{4}-\d{3,}$/);
+    expect(concurrent.body.patient.crNo).toMatch(/^CR-\d{4}-\d{3,}$/);
     expect(concurrent.body.patient.crNo).not.toBe(res.body.patient.crNo);
     expect(res.body.patient.consentAt).toBeTruthy();
     // Defaults to the staff member's branch.
@@ -43,9 +44,23 @@ describe("patients", () => {
       frontdesk.post("/api/patients").send(newPatient({ name: "First patient", crNo: "CR-2002" })).expect(201),
       frontdesk.post("/api/patients").send(newPatient({ name: "Second patient", crNo: "CR-2002" })).expect(201),
     ]);
-    expect(first.body.patient.crNo).toMatch(/^CR-\d{6,}$/);
-    expect(second.body.patient.crNo).toMatch(/^CR-\d{6,}$/);
+    expect(first.body.patient.crNo).toMatch(/^CR-\d{4}-\d{3,}$/);
+    expect(second.body.patient.crNo).toMatch(/^CR-\d{4}-\d{3,}$/);
     expect(second.body.patient.crNo).not.toBe(first.body.patient.crNo);
+  });
+
+  it("starts a new C.R. number sequence each calendar year in India time", async () => {
+    const lastNight = new Date("2098-12-31T18:00:00.000Z");
+    const newYear = new Date("2098-12-31T19:00:00.000Z");
+    const register = (date: Date) =>
+      t.db.transaction(async (tx) => {
+        const crNo = await nextPatientCrNo(tx, date);
+        await tx.insert(patients).values({ crNo, name: `Year test ${crNo}`, consentBy: "self", noticeVersion: "test" });
+        return crNo;
+      });
+    await expect(register(lastNight)).resolves.toBe("CR-2098-001");
+    await expect(register(newYear)).resolves.toBe("CR-2099-001");
+    await expect(register(newYear)).resolves.toBe("CR-2099-002");
   });
 
   it("finds patients by name, number or mobile, and masks mobiles in the list", async () => {

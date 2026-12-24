@@ -58,7 +58,7 @@ Admin and audiologist accounts require TOTP MFA. The encrypted authenticator sec
 | | Who | |
 | --- | --- | --- |
 | `GET /patients?q=&branchId=` | staff | Search by name, C.R. No. or 3+ digits of the mobile. Newest visit first. Each item has `reportCount`, `lastTestDate`, `branchName`, and the mobile **masked** (`98••••••10`). |
-| `POST /patients` | staff | Register a patient (fields below). The server assigns a unique C.R. No. (`CR-000001`, increasing globally). 201. |
+| `POST /patients` | staff | Register a patient (fields below). The server assigns a unique C.R. No. (`CR-YYYY-NNN`, e.g. `CR-2026-001`); the serial restarts each calendar year in India time. 201. |
 | `GET /patients/:id` | staff | `{ patient, reports }`: the full record and a summary of every report (number, status, date, PTA and degree per ear). Logged as `patient.view`. |
 | `PATCH /patients/:id` | staff | Any patient fields. Changing `consentBy` re-dates consent; the existing `noticeVersion` stays unchanged unless a new registration is created. |
 | `DELETE /patients/:id` | admin | `{ reason }`. Erases the patient and all their reports (e.g. consent withdrawn), unless an active legal hold blocks deletion. The audit log keeps only that it happened, by whom, and why, so don't put the patient's name in the reason. 204. |
@@ -66,7 +66,7 @@ Admin and audiologist accounts require TOTP MFA. The encrypted authenticator sec
 
 Patient fields:
 
-The C.R. No. is assigned automatically and cannot be supplied or changed by clients. Existing patients without one receive a number when this migration runs; existing numbers are kept.
+The C.R. No. is assigned automatically and cannot be supplied or changed by clients. New numbers use `CR-YYYY-NNN`, with at least three serial digits; existing numbers are kept.
 
 ```jsonc
 {

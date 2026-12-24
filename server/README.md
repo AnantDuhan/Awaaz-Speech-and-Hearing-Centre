@@ -42,7 +42,7 @@ The API and the database should be in the same region, close to the clinic. One 
    - Environment: `NODE_ENV=production`, `DATABASE_URL=<connection string>`, `ALLOWED_ORIGINS=https://awaaz-speech-hearing.netlify.app` (the site's real address), `TRUST_PROXY=2`, and `MFA_ENCRYPTION_KEY=<output of openssl rand -hex 32>`.
    - Use an always-on plan. Free plans go to sleep when idle, and the first sign-in of the day would then take a minute.
 3. **First admin.** In the host's shell: `SEED_ADMIN_EMAIL=… SEED_ADMIN_NAME="…" node dist/seed.js`. It adds the four branches, creates the admin and prints a temporary password. That person must change it at first sign-in.
-4. **Connect the site.** In the repo's `netlify.toml`, uncomment the `/api/*` redirect and put in the API's address, then redeploy the site. Check that `https://<site>/api/health` answers `{"ok":true}`, then sign in at `https://<site>/admin`.
+4. **Connect the site.** In the repo's `netlify.toml`, set the `/api/*` redirect to the API's address, then redeploy the site. Check that `https://<site>/api/health` answers `{"ok":true}`, then sign in at `https://<site>/admin` or open `https://<site>/tools/hearing-report`. All staff roles may use the standalone report tool under their usual permissions; admin and audiologist accounts still require MFA, and Front Desk access remains branch-limited and draft-only.
 
 Signing in only works over HTTPS in production (the cookie is `Secure`).
 

@@ -41,7 +41,7 @@ export function authRouter({ db, config }: Ctx) {
     legacyHeaders: false,
     keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? "")}|${req.user?.id ?? "anonymous"}`,
     handler: (_req, res) => {
-      res.status(429).json({ error: "too_many_requests", message: "Too many authenticator setup attempts. Try again in 15 minutes." });
+      res.status(429).json({ error: "too_many_requests", message: "Too many multi-factor attempts. Try again in 15 minutes." });
     },
   });
 

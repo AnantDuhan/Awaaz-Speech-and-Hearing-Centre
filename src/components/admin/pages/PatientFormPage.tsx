@@ -14,17 +14,32 @@ import styles from "../admin.module.css";
 const NOTICE_VERSION = "2026-12-v2";
 const RELATIONS = ["Mother", "Father", "Grandparent", "Spouse", "Other guardian"];
 
-export function PatientFormPage({ editing = false }: { editing?: boolean }) {
+export function PatientFormPage({ editing = false, standalone = false }: { editing?: boolean; standalone?: boolean }) {
   const params = useSearchParams();
   const id = params.get("id") ?? "";
   const loaded = useLoad(() => (editing && id ? api.patients.get(id).then((r) => r.patient) : Promise.resolve(null)), [editing, id]);
 
   if (editing && !id) return <ErrorNotice error={new Error("No patient was chosen.")} />;
   if (editing && !loaded.data) return loaded.error ? <ErrorNotice error={loaded.error} /> : <Loading />;
-  return <PatientForm key={loaded.data?.id ?? "new"} existing={loaded.data ?? null} thenReport={params.get("then") === "report"} />;
+  return (
+    <PatientForm
+      key={loaded.data?.id ?? "new"}
+      existing={loaded.data ?? null}
+      thenReport={params.get("then") === "report"}
+      standalone={standalone}
+    />
+  );
 }
 
-function PatientForm({ existing, thenReport }: { existing: Patient | null; thenReport: boolean }) {
+function PatientForm({
+  existing,
+  thenReport,
+  standalone,
+}: {
+  existing: Patient | null;
+  thenReport: boolean;
+  standalone: boolean;
+}) {
   const router = useRouter();
   const { user } = useStaff();
   const branches = useBranches();
@@ -47,6 +62,7 @@ function PatientForm({ existing, thenReport }: { existing: Patient | null; thenR
   const errors = fieldErrors(error);
   const consentChanged = !existing || existing.consentBy !== form.consentBy;
   const age = ageFromBirth(form.dateOfBirth || null);
+  const cancelHref = standalone ? "/tools/hearing-report" : existing ? `/admin/patients/view?id=${existing.id}` : "/admin/patients";
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -63,7 +79,11 @@ function PatientForm({ existing, thenReport }: { existing: Patient | null; thenR
         router.push(`/admin/patients/view?id=${existing.id}`);
       } else {
         const { patient } = await api.patients.create(body);
-        router.push(thenReport ? `/admin/reports/new?patient=${patient.id}` : `/admin/patients/view?id=${patient.id}`);
+        if (standalone) {
+          router.replace(`/tools/hearing-report?patient=${encodeURIComponent(patient.id)}`);
+        } else {
+          router.push(thenReport ? `/admin/reports/new?patient=${patient.id}` : `/admin/patients/view?id=${patient.id}`);
+        }
       }
     } catch (problem) {
       setError(problem);
@@ -76,6 +96,8 @@ function PatientForm({ existing, thenReport }: { existing: Patient | null; thenR
       <header className={styles.titleBlock}>
         {existing ? (
           <BackLink href={`/admin/patients/view?id=${existing.id}`}>{existing.name}</BackLink>
+        ) : standalone ? (
+          <BackLink href="/tools/hearing-report">Find a patient</BackLink>
         ) : (
           <BackLink href="/admin/patients">Patients</BackLink>
         )}
@@ -191,11 +213,11 @@ function PatientForm({ existing, thenReport }: { existing: Patient | null; thenR
           </Field>
 
           <div className={styles.actions} style={{ justifyContent: "flex-end" }}>
-            <Link href={existing ? `/admin/patients/view?id=${existing.id}` : "/admin/patients"} className={`${styles.btn} ${styles.btnSecondary}`}>
+            <Link href={cancelHref} className={`${styles.btn} ${styles.btnSecondary}`}>
               Cancel
             </Link>
             <button type="submit" className={styles.btn} disabled={busy}>
-              {busy ? "Saving…" : existing ? "Save changes" : thenReport ? "Register and start the report" : "Register patient"}
+              {busy ? "Saving…" : existing ? "Save changes" : thenReport || standalone ? "Register and start the report" : "Register patient"}
             </button>
           </div>
         </form>
@@ -258,7 +280,7 @@ function PatientForm({ existing, thenReport }: { existing: Patient | null; thenR
                 Already registered?
               </h2>
               <p className={styles.cardNote}>Search by name or mobile first. Two records for one person split their report history.</p>
-              <Link href="/admin/patients" className={styles.small} style={{ fontWeight: 800 }}>
+              <Link href={standalone ? "/tools/hearing-report" : "/admin/patients"} className={styles.small} style={{ fontWeight: 800 }}>
                 Search patients
               </Link>
             </div>

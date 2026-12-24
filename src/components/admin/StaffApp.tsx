@@ -9,19 +9,23 @@ import { ROLE_LABEL, initials } from "./format";
 import { Icon, type IconName } from "./icons";
 import styles from "./admin.module.css";
 
-type Session = {
+export type StaffSession = {
   user: SessionUser;
   setUser: (user: SessionUser) => void;
   signOut: () => Promise<void>;
 };
 
-const SessionContext = createContext<Session | null>(null);
+const SessionContext = createContext<StaffSession | null>(null);
 
 /** The signed-in staff member. Only inside the staff area's pages. */
 export function useStaff() {
   const session = useContext(SessionContext);
   if (!session) throw new Error("useStaff() is only available inside the staff area.");
   return session;
+}
+
+export function StaffSessionProvider({ session, children }: { session: StaffSession; children: ReactNode }) {
+  return <SessionContext.Provider value={session}>{children}</SessionContext.Provider>;
 }
 
 /** Pages that work without a session, and pages shown without the sidebar. */
@@ -101,7 +105,7 @@ export function StaffApp({ children }: { children: ReactNode }) {
   }
   if (state.status === "out") {
     return pathname === SIGN_IN ? (
-      <SignInSetter.Provider value={setUser}>{children}</SignInSetter.Provider>
+      <SignInSetterContext.Provider value={setUser}>{children}</SignInSetterContext.Provider>
     ) : (
       <div className={styles.loading}>Opening the sign-in page…</div>
     );
@@ -122,7 +126,7 @@ export function StaffApp({ children }: { children: ReactNode }) {
   // Signed in but on the sign-in page: the effect above is moving them on.
   if (pathname === SIGN_IN) return <div className={styles.loading}>Signing in…</div>;
 
-  const session: Session = { user: state.user, setUser, signOut };
+  const session: StaffSession = { user: state.user, setUser, signOut };
   const bare =
     pathname === PASSWORD ||
     pathname === MFA ||
@@ -130,19 +134,14 @@ export function StaffApp({ children }: { children: ReactNode }) {
     state.user.mfaEnrollmentRequired ||
     state.user.mfaVerificationRequired;
   return (
-    <SessionContext.Provider value={session}>
+    <StaffSessionProvider session={session}>
       {bare ? children : <Shell pathname={pathname}>{children}</Shell>}
-    </SessionContext.Provider>
+    </StaffSessionProvider>
   );
 }
 
 // The sign-in page hands the new session back before anyone is signed in.
-const SignInSetter = createContext<((user: SessionUser) => void) | null>(null);
-export function useSignIn() {
-  const setUser = useContext(SignInSetter);
-  if (!setUser) throw new Error("useSignIn() is only available on the sign-in page.");
-  return setUser;
-}
+export const SignInSetterContext = createContext<((user: SessionUser) => void) | null>(null);
 
 type NavItem = { href: string; label: string; icon: IconName };
 const NAV: NavItem[] = [

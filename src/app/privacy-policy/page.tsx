@@ -48,7 +48,9 @@ export default function PrivacyPolicyPage() {
         <p>
           The milestone checklist works in your browser. Your answers are not saved by the clinic; if you choose to
           share them using WhatsApp, the message is handled by that service. The hearing report tool is for clinic
-          staff and keeps entries in the browser rather than sending them to the clinic&apos;s patient-record system.
+          staff: it requires an internet connection and an authorized staff account to search patient records and save
+          reports to the clinic&apos;s patient-record system. Access depends on staff role and branch. Patient
+          information is not stored by the offline website cache.
         </p>
       </section>
 

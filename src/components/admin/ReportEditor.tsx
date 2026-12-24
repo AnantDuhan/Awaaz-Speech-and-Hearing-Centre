@@ -54,17 +54,26 @@ export function ReportEditor({
   initialData,
   patient,
   report,
+  standalone = false,
 }: {
   mode: EditorMode;
   initialData: ReportData;
   patient: PatientRef;
   report?: Report;
+  standalone?: boolean;
 }) {
   return (
     <HearingReportLoader
       initialData={initialData}
       renderActions={(data) => (
-        <SaveBar mode={mode} data={data} patient={patient} report={report} initialSnapshot={mode === "new" ? null : JSON.stringify(initialData)} />
+        <SaveBar
+          mode={mode}
+          data={data}
+          patient={patient}
+          report={report}
+          standalone={standalone}
+          initialSnapshot={mode === "new" ? null : JSON.stringify(initialData)}
+        />
       )}
     />
   );
@@ -75,12 +84,14 @@ function SaveBar({
   data,
   patient,
   report,
+  standalone,
   initialSnapshot,
 }: {
   mode: EditorMode;
   data: ReportData;
   patient: PatientRef;
   report?: Report;
+  standalone: boolean;
   initialSnapshot: string | null;
 }) {
   const { user } = useStaff();
@@ -94,6 +105,10 @@ function SaveBar({
   const current = JSON.stringify(data);
   const dirty = saved !== current;
   const signOff = canSignOff(user.role);
+  const editHref = (id: string) =>
+    standalone ? `/tools/hearing-report?report=${encodeURIComponent(id)}` : `/admin/reports/edit?id=${id}`;
+  const viewHref = (id: string) =>
+    standalone ? `/tools/hearing-report?report=${encodeURIComponent(id)}` : `/admin/reports/view?id=${id}`;
 
   // Leaving with unsaved changes asks first (closing the tab, reloading).
   useEffect(() => {
@@ -127,7 +142,7 @@ function SaveBar({
       if (mode === "new") {
         const { report: created } = await create();
         setSaved(current);
-        router.replace(`/admin/reports/edit?id=${created.id}`);
+        router.replace(editHref(created.id));
       } else {
         await update();
       }
@@ -146,25 +161,25 @@ function SaveBar({
         await api.reports.finalize(id!);
       } catch (problem) {
         // Saved as a draft, but not signed off: carry on from the draft.
-        if (mode === "new") router.replace(`/admin/reports/edit?id=${id}`);
+        if (mode === "new") router.replace(editHref(id!));
         throw problem;
       }
       setSaved(current);
-      router.push(`/admin/reports/view?id=${id}`);
+      router.push(viewHref(id!));
     });
 
   const remove = () =>
     run("delete", async () => {
       await api.reports.removeDraft(report!.id);
       setSaved(current);
-      router.replace(`/admin/patients/view?id=${patient.id}`);
+      router.replace(standalone ? "/tools/hearing-report" : `/admin/patients/view?id=${patient.id}`);
     });
 
   const amend = () =>
     run("amend", async () => {
       await api.reports.amend(report!.id, { data: toPayload(data), reason: reason.trim(), testDate: data.testDate });
       setSaved(current);
-      router.push(`/admin/reports/view?id=${report!.id}`);
+      router.push(viewHref(report!.id));
     });
 
   const state =
@@ -185,10 +200,17 @@ function SaveBar({
       <div className={styles.cardHead}>
         <div className={styles.titleBlock} style={{ gap: 2 }}>
           <span className={styles.small}>Report for</span>
-          <Link href={`/admin/patients/view?id=${patient.id}`} className={styles.strong} style={{ fontSize: 18 }}>
-            {patient.name}
-            {patient.crNo ? ` · ${patient.crNo}` : ""}
-          </Link>
+          {standalone ? (
+            <span className={styles.strong} style={{ fontSize: 18 }}>
+              {patient.name}
+              {patient.crNo ? ` · ${patient.crNo}` : ""}
+            </span>
+          ) : (
+            <Link href={`/admin/patients/view?id=${patient.id}`} className={styles.strong} style={{ fontSize: 18 }}>
+              {patient.name}
+              {patient.crNo ? ` · ${patient.crNo}` : ""}
+            </Link>
+          )}
         </div>
         <span className={styles.meta}>
           {mode === "new" ? <span className={styles.chip}>New</span> : null}
@@ -223,7 +245,7 @@ function SaveBar({
             <button type="button" className={styles.btn} disabled={busy !== "" || !dirty || reason.trim().length < 5} onClick={amend}>
               {busy === "amend" ? "Saving…" : `Save as version ${report!.currentVersion + 1}`}
             </button>
-            <Link href={`/admin/reports/view?id=${report!.id}`} className={`${styles.btn} ${styles.btnSecondary}`}>
+            <Link href={viewHref(report!.id)} className={`${styles.btn} ${styles.btnSecondary}`}>
               Cancel
             </Link>
           </div>

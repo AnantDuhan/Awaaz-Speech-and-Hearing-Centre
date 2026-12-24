@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useContext, useState, type FormEvent } from "react";
 import { LOGO_IMAGE } from "@/components/Logo";
-import { ApiError, api } from "@/lib/staffApi";
-import { useSignIn } from "../StaffApp";
+import { ApiError, api, type SessionUser } from "@/lib/staffApi";
+import { SignInSetterContext } from "../StaffApp";
 import { ErrorNotice } from "../ui";
 import styles from "../admin.module.css";
 
-export function SignInPage() {
-  const setUser = useSignIn();
+export function SignInPage({ onSignedIn }: { onSignedIn?: (user: SessionUser) => void } = {}) {
+  const contextualSignIn = useContext(SignInSetterContext);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
@@ -22,7 +22,9 @@ export function SignInPage() {
     setError(null);
     try {
       const { user } = await api.auth.login(email, password, mfaRequired ? mfaCode : undefined);
-      setUser(user);
+      const completeSignIn = onSignedIn ?? contextualSignIn;
+      if (!completeSignIn) throw new Error("Sign-in is unavailable on this page.");
+      completeSignIn(user);
     } catch (problem) {
       if (problem instanceof ApiError && problem.code === "mfa_required") {
         setMfaRequired(true);
@@ -49,10 +51,11 @@ export function SignInPage() {
         </div>
         <div>
           <h1 className={styles.signInHeadline}>
-            Every report, <mark>saved</mark> and signed.
+            Every hearing report, <mark>saved</mark> securely.
           </h1>
           <p className={styles.signInLede}>
-            Patients, hearing reports and their history for the Kashipur, Jaspur, Bazpur and Ramnagar branches.
+            Find patient records, create hearing reports, and review their history. Access depends on your staff role and
+            branch.
           </p>
         </div>
         <p style={{ position: "relative", zIndex: 1, fontSize: 14, color: "var(--on-navy-muted)" }}>
@@ -108,15 +111,18 @@ export function SignInPage() {
               <input
                 id="mfa-code"
                 type="text"
-                inputMode="numeric"
+                inputMode="text"
                 autoComplete="one-time-code"
                 required
                 maxLength={32}
                 className={styles.input}
                 value={mfaCode}
-                onChange={(event) => setMfaCode(event.target.value)}
+                onChange={(event) => setMfaCode(event.target.value.replace(/\s/g, ""))}
               />
-              <span className={styles.hint}>Use a six-digit app code or one unused recovery code.</span>
+              <span className={styles.hint}>
+                Use a fresh six-digit code from this account&apos;s authenticator or one unused recovery code. A TOTP code can only be used once;
+                check that your device time is set automatically.
+              </span>
             </div>
           ) : null}
           <button type="submit" className={styles.btn} disabled={busy} style={{ minHeight: 52, fontSize: 17 }}>

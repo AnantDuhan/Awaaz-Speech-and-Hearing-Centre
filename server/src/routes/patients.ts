@@ -5,6 +5,7 @@ import type { Ctx } from "../context";
 import { auditLog, branches, patients, reports, reportVersions, users } from "../db/schema";
 import { audit } from "../lib/audit";
 import { HttpError, isUniqueViolation, parse } from "../lib/http";
+import { nextPatientCrNo } from "../lib/patientCrNo";
 import { createPatient, deletePatient, likePattern, listPatients, updatePatient } from "../lib/validation";
 import { requireRole } from "../middleware/auth";
 import { assertPatientBranch, branchForUser, idParam, page, requireBranch, requirePatient } from "./helpers";
@@ -93,17 +94,22 @@ export function patientsRouter({ db }: Ctx) {
     const homeBranchId = branchForUser(req, body.homeBranchId ?? req.user!.branchId ?? null);
     if (homeBranchId) await requireBranch(db, homeBranchId);
     try {
-      const [created] = await db
-        .insert(patients)
-        .values({
-          ...body,
-          homeBranchId,
-          dateOfBirth: body.dateOfBirth ?? null,
-          consentAt: new Date(),
-          noticeVersion: NOTICE_VERSION,
-          createdBy: req.user!.id,
-        })
-        .returning();
+      const created = await db.transaction(async (tx) => {
+        const crNo = await nextPatientCrNo(tx);
+        const [patient] = await tx
+          .insert(patients)
+          .values({
+            ...body,
+            crNo,
+            homeBranchId,
+            dateOfBirth: body.dateOfBirth ?? null,
+            consentAt: new Date(),
+            noticeVersion: NOTICE_VERSION,
+            createdBy: req.user!.id,
+          })
+          .returning();
+        return patient;
+      });
       await audit(db, req, { action: "patient.create", entity: "patient", entityId: created.id });
       res.status(201).json({ patient: created });
     } catch (error) {

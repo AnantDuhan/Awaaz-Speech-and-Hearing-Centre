@@ -76,16 +76,17 @@ export default function ToolsPage() {
             <h2 id="notes-title">Good to know</h2>
             <ul>
               <li>
-                <strong>Nothing is saved or sent.</strong> Everything you type stays in this browser,
-                and closing the tab clears it. Download the report before you leave the page.
+                <strong>Reports use clinic records.</strong> Sign in with your staff account to search
+                patients and load or save reports. Access follows your role and branch assignment and
+                is recorded.
               </li>
               <li>
-                <strong>Downloads stay on this device.</strong> Keep patient reports in a private
-                folder, not on a shared desktop.
+                <strong>Downloads stay on this device.</strong> PDFs are generated in the browser. Keep
+                patient reports in a private folder, not on a shared desktop.
               </li>
               <li>
-                <strong>Log every report number</strong> in the clinic register. That&apos;s how staff
-                confirm a report is genuine when someone calls to check it.
+                <strong>The server assigns report numbers.</strong> Finalized reports remain in the
+                clinic records and can be reopened by authorized staff.
               </li>
             </ul>
           </aside>

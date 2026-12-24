@@ -48,7 +48,7 @@ export function OfflineStatus() {
   if (process.env.NODE_ENV !== "production") return null;
 
   const [tone, text] = !online
-    ? (["offline", "You're offline. The report tool still works on this device."] as const)
+    ? (["offline", "You're offline. The hearing report tool needs an internet connection."] as const)
     : state === "ready"
       ? (["ready", "Works offline on this device"] as const)
       : state === "saving"

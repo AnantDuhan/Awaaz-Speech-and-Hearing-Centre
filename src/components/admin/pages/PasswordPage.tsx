@@ -7,7 +7,7 @@ import { useStaff } from "../StaffApp";
 import { BackLink, ErrorNotice, Field } from "../ui";
 import styles from "../admin.module.css";
 
-export function PasswordPage() {
+export function PasswordPage({ returnHref = "/admin" }: { returnHref?: string } = {}) {
   const { user, setUser } = useStaff();
   const router = useRouter();
   const [current, setCurrent] = useState("");
@@ -27,7 +27,7 @@ export function PasswordPage() {
       await api.auth.changePassword(current, next);
       const { user: updated } = await api.auth.me();
       setUser(updated);
-      router.replace("/admin");
+      router.replace(returnHref);
     } catch (problem) {
       setError(problem);
       setBusy(false);
@@ -38,7 +38,7 @@ export function PasswordPage() {
     <main className={styles.signIn}>
       <section className={styles.signInPanel}>
         <form className={styles.signInCard} onSubmit={submit} style={{ maxWidth: 460 }}>
-          {temporary ? null : <BackLink href="/admin">Dashboard</BackLink>}
+          {temporary ? null : <BackLink href={returnHref}>{returnHref === "/admin" ? "Dashboard" : "Hearing report tool"}</BackLink>}
           <div className={styles.titleBlock}>
             <h1 className={styles.title} style={{ fontSize: 30 }}>
               {temporary ? "Choose your own password" : "Change password"}
